@@ -1,0 +1,27 @@
+node_modules/
+dist/
+*.tsbuildinfo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Env
+.env
+.env.local
+
+# Cache
+.dep-drift/
+
+# Test coverage
+coverage/
+
+# Internal dev tracking (not part of the repo)
+CONTEXT.md
+TASKS.md

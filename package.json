@@ -1,0 +1,63 @@
+{
+  "name": "dep-drift",
+  "version": "0.1.0",
+  "description": "AI Knowledge Gap Scanner — flags dependencies your AI coding assistant might hallucinate about",
+  "type": "module",
+  "bin": {
+    "dep-drift": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "test": "vitest",
+    "test:run": "vitest run",
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "prepublishOnly": "npm run lint && npm run test:run && npm run build"
+  },
+  "keywords": [
+    "ai",
+    "llm",
+    "dependencies",
+    "audit",
+    "drift",
+    "training-cutoff",
+    "developer-tools",
+    "cli",
+    "cursor",
+    "copilot",
+    "claude",
+    "gpt",
+    "hallucination"
+  ],
+  "author": "",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/YOUR_USERNAME/dep-drift"
+  },
+  "homepage": "https://github.com/YOUR_USERNAME/dep-drift#readme",
+  "bugs": {
+    "url": "https://github.com/YOUR_USERNAME/dep-drift/issues"
+  },
+  "files": [
+    "dist",
+    "data",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "chalk": "^5.4.1",
+    "cli-table3": "^0.6.5",
+    "commander": "^13.1.0",
+    "smol-toml": "^1.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.29",
+    "tsup": "^8.5.1",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.3"
+  }
+}

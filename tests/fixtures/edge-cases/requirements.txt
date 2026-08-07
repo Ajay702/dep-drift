@@ -1,0 +1,7 @@
+# Edge cases
+flask==3.0.0
+# This one has no version pin — should be skipped
+requests>=2.31.0
+# Blank lines and comments should be ignored
+
+numpy==1.26.0

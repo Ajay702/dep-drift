@@ -1,0 +1,14 @@
+{
+  "models": [
+    { "name": "gpt-4o", "provider": "OpenAI", "cutoff": "2024-10-01" },
+    { "name": "gpt-4.1", "provider": "OpenAI", "cutoff": "2025-03-01" },
+    { "name": "gpt-4.5", "provider": "OpenAI", "cutoff": "2025-06-01" },
+    { "name": "o3", "provider": "OpenAI", "cutoff": "2025-03-01" },
+    { "name": "claude-3.5-sonnet", "provider": "Anthropic", "cutoff": "2025-04-01" },
+    { "name": "claude-4-sonnet", "provider": "Anthropic", "cutoff": "2025-11-01" },
+    { "name": "claude-4.5-sonnet", "provider": "Anthropic", "cutoff": "2026-03-01" },
+    { "name": "gemini-2.5-pro", "provider": "Google", "cutoff": "2025-08-01" },
+    { "name": "copilot", "provider": "GitHub", "cutoff": "2025-06-01" },
+    { "name": "cursor-default", "provider": "Cursor", "cutoff": "2026-03-01" }
+  ]
+}

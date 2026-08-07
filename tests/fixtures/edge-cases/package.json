@@ -1,0 +1,11 @@
+{
+  "name": "edge-case-project",
+  "version": "1.0.0",
+  "dependencies": {
+    "lodash": "4.17.21",
+    "react": "~18.2.0",
+    "next": ">=14.0.0",
+    "nonexistent-pkg-xyz-abc-123": "^1.0.0"
+  },
+  "devDependencies": {}
+}
