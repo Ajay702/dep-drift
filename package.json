@@ -4,7 +4,7 @@
   "description": "Find the dependencies your AI coding assistant is too old to know about",
   "type": "module",
   "bin": {
-    "dep-drift": "./dist/index.js"
+    "dep-drift": "dist/index.js"
   },
   "scripts": {
     "build": "tsup",
