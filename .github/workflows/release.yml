@@ -36,8 +36,16 @@ jobs:
             exit 1
           fi
 
-      # prepublishOnly runs lint, tests and build first.
-      - run: npm publish --access public
+      # prepublishOnly runs lint, tests and build first. Skipped when this version is
+      # already on npm (e.g. the very first release, which is published by hand).
+      - name: Publish to npm
+        run: |
+          v="$(node -p "require('./package.json').version")"
+          if npm view "dep-drift@$v" version >/dev/null 2>&1; then
+            echo "dep-drift@$v is already on npm, skipping publish"
+          else
+            npm publish --access public
+          fi
 
       - name: Create the GitHub release
         env:
