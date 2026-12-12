@@ -1,47 +1,50 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import type { Timeline } from './types.js';
 
-const CACHE_DIR = path.join(os.homedir(), '.dep-drift', 'cache');
-const TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+// Release timelines change only when a package publishes, so a day-old copy is fine.
+const CACHE_DIR = process.env.DEP_DRIFT_CACHE_DIR || path.join(os.homedir(), '.cache', 'dep-drift');
+const TTL_MS = 24 * 60 * 60 * 1000;
 
 interface CacheEntry {
-  date: string | null;
   cachedAt: number;
+  latest: string | null;
+  versions: Record<string, string> | null; // null = package not found
 }
 
-function getCachePath(ecosystem: string, name: string, version: string): string {
-  return path.join(CACHE_DIR, ecosystem, `${name}@${version}.json`);
+function cachePath(ecosystem: string, name: string): string {
+  return path.join(CACHE_DIR, ecosystem, `${encodeURIComponent(name)}.json`);
 }
 
-export function getCache(ecosystem: string, name: string, version: string): Date | null | undefined {
-  const filePath = getCachePath(ecosystem, name, version);
-  if (!existsSync(filePath)) return undefined;
-
+/** undefined = not cached; null = cached "not found". */
+export function getCachedTimeline(ecosystem: string, name: string): Timeline | null | undefined {
+  const file = cachePath(ecosystem, name);
+  if (!existsSync(file)) return undefined;
   try {
-    const raw = readFileSync(filePath, 'utf-8');
-    const entry: CacheEntry = JSON.parse(raw);
-
+    const entry = JSON.parse(readFileSync(file, 'utf-8')) as CacheEntry;
     if (Date.now() - entry.cachedAt > TTL_MS) return undefined;
-
-    return entry.date ? new Date(entry.date) : null;
+    if (!entry.versions) return null;
+    const versions = new Map(Object.entries(entry.versions).map(([v, t]) => [v, new Date(t)] as const));
+    return { versions, latest: entry.latest };
   } catch {
     return undefined;
   }
 }
 
-export function setCache(ecosystem: string, name: string, version: string, date: Date | null): void {
-  const filePath = getCachePath(ecosystem, name, version);
-  const dir = path.dirname(filePath);
-
-  if (!existsSync(dir)) {
-    mkdirSync(dir, { recursive: true });
+export function setCachedTimeline(ecosystem: string, name: string, timeline: Timeline | null): void {
+  try {
+    const file = cachePath(ecosystem, name);
+    mkdirSync(path.dirname(file), { recursive: true });
+    const entry: CacheEntry = {
+      cachedAt: Date.now(),
+      latest: timeline?.latest ?? null,
+      versions: timeline
+        ? Object.fromEntries([...timeline.versions].map(([v, d]) => [v, d.toISOString()]))
+        : null,
+    };
+    writeFileSync(file, JSON.stringify(entry));
+  } catch {
+    // A read-only home directory (some CI runners) must not break the scan.
   }
-
-  const entry: CacheEntry = {
-    date: date ? date.toISOString() : null,
-    cachedAt: Date.now(),
-  };
-
-  writeFileSync(filePath, JSON.stringify(entry));
 }

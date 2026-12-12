@@ -1,0 +1,47 @@
+name: dep-drift
+description: Flag dependencies released after your AI coding assistant's training cutoff
+branding:
+  icon: clock
+  color: orange
+inputs:
+  model:
+    description: Model to check against (run `npx dep-drift models` for the list)
+    required: false
+    default: ''
+  cutoff:
+    description: Custom training cutoff (YYYY-MM-DD). Overrides `model`.
+    required: false
+    default: ''
+  directory:
+    description: Folder to scan
+    required: false
+    default: '.'
+  fail-on:
+    description: Fail the job at this severity or above (low, medium, high). Empty = never fail.
+    required: false
+    default: ''
+  version:
+    description: dep-drift version from npm
+    required: false
+    default: latest
+runs:
+  using: composite
+  steps:
+    - name: Run dep-drift
+      shell: bash
+      env:
+        DD_MODEL: ${{ inputs.model }}
+        DD_CUTOFF: ${{ inputs.cutoff }}
+        DD_DIR: ${{ inputs.directory }}
+        DD_FAIL_ON: ${{ inputs.fail-on }}
+        DD_VERSION: ${{ inputs.version }}
+      run: |
+        args=(--dir "$DD_DIR")
+        [ -n "$DD_MODEL" ] && args+=(--model "$DD_MODEL")
+        [ -n "$DD_CUTOFF" ] && args+=(--cutoff "$DD_CUTOFF")
+        set +e
+        npx --yes "dep-drift@$DD_VERSION" "${args[@]}" --format markdown >> "$GITHUB_STEP_SUMMARY"
+        [ -n "$DD_FAIL_ON" ] && npx --yes "dep-drift@$DD_VERSION" "${args[@]}" --fail-on "$DD_FAIL_ON" --format json > /dev/null
+        code=$?
+        [ -z "$DD_FAIL_ON" ] && code=0
+        exit $code

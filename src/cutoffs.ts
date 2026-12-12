@@ -3,28 +3,41 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import type { ModelInfo } from './types.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const dataPath = path.resolve(__dirname, '..', 'data', 'cutoffs.json');
+const dataPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'data', 'cutoffs.json');
 
-let cachedModels: ModelInfo[] | null = null;
-
-function loadModels(): ModelInfo[] {
-  if (cachedModels) return cachedModels;
-  const raw = readFileSync(dataPath, 'utf-8');
-  const data = JSON.parse(raw) as { models: ModelInfo[] };
-  cachedModels = data.models;
-  return cachedModels;
+interface CutoffData {
+  updated: string;
+  default: string;
+  models: ModelInfo[];
 }
 
-export function getCutoffDate(modelName: string): Date | null {
-  const models = loadModels();
-  const model = models.find(
-    (m) => m.name.toLowerCase() === modelName.toLowerCase()
+let cached: CutoffData | null = null;
+
+function load(): CutoffData {
+  cached ??= JSON.parse(readFileSync(dataPath, 'utf-8')) as CutoffData;
+  return cached;
+}
+
+export function findModel(name: string): ModelInfo | null {
+  const n = name.trim().toLowerCase();
+  return (
+    load().models.find((m) => m.name.toLowerCase() === n || m.aliases?.some((a) => a.toLowerCase() === n)) ?? null
   );
-  if (!model) return null;
-  return new Date(model.cutoff);
+}
+
+export function getCutoffDate(name: string): Date | null {
+  const m = findModel(name);
+  return m ? new Date(`${m.cutoff}T00:00:00Z`) : null;
 }
 
 export function listModels(): ModelInfo[] {
-  return loadModels();
+  return load().models;
+}
+
+export function defaultModel(): string {
+  return load().default;
+}
+
+export function dataUpdated(): string {
+  return load().updated;
 }

@@ -1,22 +1,26 @@
 import type { DriftReport } from '../types.js';
 
 export function reportJson(report: DriftReport): void {
+  const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
   const output = {
     model: report.model,
-    cutoffDate: report.cutoffDate.toISOString().split('T')[0],
+    cutoffDate: day(report.cutoffDate),
     scannedAt: report.scannedAt.toISOString(),
     summary: report.summary,
     results: report.results.map((r) => ({
       name: r.dependency.name,
-      version: r.dependency.version,
       ecosystem: r.dependency.ecosystem,
+      spec: r.dependency.spec,
+      version: r.resolvedVersion,
+      versionEstimated: r.estimated,
       sourceFile: r.dependency.sourceFile,
-      publishDate: r.publishDate?.toISOString().split('T')[0] ?? null,
+      publishDate: day(r.publishDate),
       status: r.status,
+      reason: r.reason,
+      since: day(r.since),
       driftDays: r.driftDays,
       severity: r.severity,
     })),
   };
-
   console.log(JSON.stringify(output, null, 2));
 }

@@ -1,264 +1,137 @@
 # dep-drift
 
-**AI Knowledge Gap Scanner** — flags dependencies your AI coding assistant might hallucinate about.
+**Find the dependencies your AI coding assistant is too old to know about.**
 
-Every AI model has a training data cutoff. If you're using a library published *after* that date, your AI might invent APIs, reference deprecated patterns, or confidently produce code that doesn't work. `dep-drift` tells you exactly which dependencies are at risk.
+[![ci](https://github.com/Ajay702/dep-drift/actions/workflows/ci.yml/badge.svg)](https://github.com/Ajay702/dep-drift/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/dep-drift)](https://www.npmjs.com/package/dep-drift)
+![license: MIT](https://img.shields.io/badge/license-MIT-blue)
 
-```
-$ dep-drift --model gpt-4o
-
-dep-drift report
-Model: gpt-4o | Cutoff: 2024-10-01
-
-┌───┬────────────────────┬─────────┬────────────┬───────┬──────────┐
-│   │ Package            │ Version │ Published  │ Drift │ Severity │
-├───┼────────────────────┼─────────┼────────────┼───────┼──────────┤
-│ ● │ npm/tsup           │ 8.5.1   │ 2025-11-12 │ +408d │ high     │
-├───┼────────────────────┼─────────┼────────────┼───────┼──────────┤
-│ ◐ │ npm/@ai-sdk/openai │ 1.3.0   │ 2025-03-21 │ +172d │ medium   │
-├───┼────────────────────┼─────────┼────────────┼───────┼──────────┤
-│ ○ │ npm/zod            │ 3.24.0  │ 2024-12-10 │ +71d  │ low      │
-└───┴────────────────────┴─────────┴────────────┴───────┴──────────┘
-
-  █████████████████████████████░
-
-  2 safe  5 drifted  0 unknown  (7 total)
-
-  ⚠ 1 package(s) with HIGH drift — your AI will likely hallucinate about these
-```
-
----
-
-## Install
+Every model stops learning at some date. If your project uses Next 16, Zod 4 or ESLint 10 and your assistant was trained before they came out, it will happily write code for the old API. dep-drift reads your lockfile, checks each package against npm, PyPI or crates.io, and tells you which ones your model has never seen.
 
 ```bash
-npm install -g dep-drift
+npx dep-drift --model gpt-5
 ```
 
-Or run directly without installing:
+```
+dep-drift  gpt-5 · knows packages up to 2024-09-30
+
+┌──────────┬────────────────────────┬─────────┬──────────────────────────────────────────┐
+│ Severity │ Package                │ Version │ Why                                      │
+├──────────┼────────────────────────┼─────────┼──────────────────────────────────────────┤
+│ high     │ @tailwindcss/turbopack │ 4.3.3   │ whole package first published 2026-07-31 │
+│ high     │ eslint                 │ 10.16.0 │ v10 line first released 2026-02-06      │
+│ high     │ next                   │ 16.5.1  │ v16 line first released 2025-10-22      │
+│ high     │ zod                    │ 4.6.7   │ v4 line first released 2025-07-09       │
+│ medium   │ typescript             │ 5.9.3   │ 5.9.x first released 2025-07-31         │
+└──────────┴────────────────────────┴─────────┴──────────────────────────────────────────┘
+
+  23 high  5 medium  2 low  4 fine  (34 total)
+```
+
+<sub>A real run on a Next.js app, shortened.</sub>
+
+No account, no API key, nothing sent anywhere except the public registry lookups.
+
+## Make your assistant use it
+
+Knowing is half of it. The useful part is telling your assistant. This writes a short note into your agent instructions file, and running it again replaces the old note instead of adding a second one:
 
 ```bash
-npx dep-drift
+npx dep-drift --model gpt-5 --write AGENTS.md      # or CLAUDE.md, .cursorrules, .github/copilot-instructions.md
 ```
 
-Requires Node.js 20+.
+```markdown
+## Dependencies newer than your training data
 
----
+These packages are on versions released after a 2024-09-30 training cutoff.
+Before writing code that uses them, read their docs, changelog or the installed type definitions instead of relying on memory.
 
-## Usage
-
-```bash
-# Scan current directory (defaults to cursor-default model)
-dep-drift
-
-# Specify which AI model you're using
-dep-drift --model claude-4-sonnet
-dep-drift --model gpt-4o
-dep-drift --model gemini-2.5-pro
-
-# Output as JSON (for scripts/CI)
-dep-drift --format json
-
-# Output as markdown (for PR comments)
-dep-drift --format markdown
-
-# Scan a different directory
-dep-drift --dir ~/projects/my-app
-
-# Only check npm dependencies
-dep-drift --ecosystem npm
-
-# See all supported models
-dep-drift models
-
-# Verbose mode (shows each package being checked)
-dep-drift --verbose
-
-# Skip the local cache
-dep-drift --no-cache
+- `next@16.5.1`: v16 line first released 2025-10-22. https://www.npmjs.com/package/next/v/16.5.1
+- ...
 ```
 
----
+Next.js already ships a note like this for itself. dep-drift writes one for every dependency.
 
-## CI Integration
+## Add it to CI
 
-Use `--fail-on` to fail your pipeline when drift exceeds a threshold:
-
-```bash
-# Fail if any dependency has HIGH drift (365+ days past cutoff)
-dep-drift --fail-on high --format json
-
-# Fail on medium or above (91+ days)
-dep-drift --fail-on medium
-
-# Fail on any drift at all
-dep-drift --fail-on low
-```
-
-### GitHub Actions Example
+**GitHub Actions.** This puts the report in the job summary, and `fail-on` is optional:
 
 ```yaml
-- name: Check AI knowledge drift
-  run: npx dep-drift --model gpt-4o --fail-on high --format json
+- uses: actions/checkout@v4
+- uses: Ajay702/dep-drift@v0
+  with:
+    model: gpt-5.5
+    fail-on: high      # optional: fail the job if a package is newer than the model
 ```
 
-### Exit Codes
+**Anything else.** Exit codes are made for scripts: `0` = fine, `1` = `--fail-on` threshold hit, `2` = bad usage.
 
-| Code | Meaning |
-|------|---------|
-| 0 | No drift exceeds the `--fail-on` threshold (or no `--fail-on` used) |
-| 1 | Drift severity meets or exceeds the threshold |
-
----
-
-## Supported Ecosystems
-
-| Ecosystem | Files Parsed | Lockfile Support |
-|-----------|-------------|-----------------|
-| **npm** | `package.json` | `package-lock.json` (v1 & v3) |
-| **Python** | `requirements.txt`, `pyproject.toml` | — |
-| **Rust** | `Cargo.toml` | `Cargo.lock` |
-
-When a lockfile is present, exact installed versions are used. Without one, version ranges (`^`, `~`) are resolved to the base version with fuzzy matching against the registry.
-
----
-
-## Supported Models
-
-Run `dep-drift models` to see all supported models:
-
-```
-gpt-4o                 OpenAI       2024-10-01
-gpt-4.1                OpenAI       2025-03-01
-gpt-4.5                OpenAI       2025-06-01
-o3                     OpenAI       2025-03-01
-claude-3.5-sonnet      Anthropic    2025-04-01
-claude-4-sonnet        Anthropic    2025-11-01
-claude-4.5-sonnet      Anthropic    2026-03-01
-gemini-2.5-pro         Google       2025-08-01
-copilot                GitHub       2025-06-01
-cursor-default         Cursor       2026-03-01
+```bash
+npx dep-drift --model gpt-5.5 --fail-on high            # gate a pipeline
+npx dep-drift --format markdown >> pr-comment.md         # paste into a PR
+npx dep-drift --format json | jq '.results[] | select(.severity=="high") | .name'
 ```
 
-> Cutoff dates are approximate estimates based on publicly available information. PRs welcome to refine them.
+## What counts as drift
 
----
+A patch release after the cutoff almost never changes an API, so dep-drift doesn't flag it. It looks at what your installed version belongs to:
 
-## How It Works
+| Severity | Meaning |
+|---|---|
+| **high** | The whole package, or the major line you use (e.g. `v5`, or `0.7.x` for 0.x packages), first shipped after the cutoff. Expect made-up APIs. |
+| **medium** | The minor line you use (e.g. `5.3.x`) shipped more than 90 days after the cutoff. New options and functions are likely missing. |
+| **low** | The minor line shipped within 90 days of the cutoff. Probably fine. |
 
-1. **Discover** — scans your project directory for dependency files
-2. **Parse** — extracts package names and resolved versions
-3. **Fetch** — queries public registries (npm, PyPI, crates.io) for publish dates
-4. **Analyze** — compares each publish date against your model's training cutoff
-5. **Report** — classifies drift severity and outputs the results
+Versions come from, in order: `node_modules`, then the lockfile (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `uv.lock`, `poetry.lock`, `pdm.lock`, `Cargo.lock`), then an exact pin. If none of those exist, dep-drift works out what a fresh install of your range would get and marks it `(from ^1.2.0)` in the output.
 
-### Severity Levels
+Supported manifests: `package.json`, `requirements.txt`, `pyproject.toml` (PEP 621, dependency groups, Poetry) and `Cargo.toml`.
 
-| Level | Condition | What it means |
-|-------|-----------|---------------|
-| **high** | 365+ days after cutoff | AI definitely doesn't know this version. Expect hallucinated APIs. |
-| **medium** | 91–365 days after cutoff | AI has partial or outdated knowledge. Verify its suggestions. |
-| **low** | 1–90 days after cutoff | AI might know most of it, but recent changes could be wrong. |
-| **safe** | Before cutoff | AI's training data includes this version. |
+## Models
 
-### Caching
+```bash
+npx dep-drift models
+```
 
-Registry responses are cached locally at `~/.dep-drift/cache/` with a 7-day TTL. First run hits the network; subsequent runs are near-instant. Use `--no-cache` to bypass.
+Every cutoff in [`data/cutoffs.json`](data/cutoffs.json) comes from the vendor's own model page, and the link is stored next to it. It covers current Claude, GPT and Gemini models. If yours is missing, pass the date yourself:
 
----
+```bash
+npx dep-drift --cutoff 2025-06-01
+```
+
+Without `--model`, it uses `claude-sonnet-5-5`. Set the model you actually use, because the results depend on it.
+
+## Options
+
+```
+-m, --model <name>      model to check against (see "dep-drift models")
+-c, --cutoff <date>     use your own training cutoff, e.g. 2025-06-01
+-f, --format <type>     terminal | json | markdown | context
+-w, --write <file>      write the assistant note into a file (AGENTS.md, CLAUDE.md, ...)
+-d, --dir <path>        folder to scan (default: current folder)
+-e, --ecosystem <type>  npm | pypi | crates | all
+    --fail-on <level>   exit 1 if anything reaches low | medium | high
+    --no-cache          skip the 24-hour local cache (~/.cache/dep-drift)
+    --verbose           print each package as it is checked
+```
+
+## Limits, honestly
+
+- **A cutoff is a date, not a guarantee.** Models know less about the last few months before their cutoff, and assistants with web search or docs tools can look things up. Treat this as a "check the docs" list, not proof the model is wrong.
+- **One folder per run.** In a monorepo, run it in each package with `--dir`.
+- **Public registries only.** Private npm registries and internal PyPI mirrors aren't read yet, so those packages show up as "could not check".
+- **Direct dependencies only.** Your AI writes code against what you import, so transitive packages are skipped on purpose.
 
 ## Contributing
 
-Contributions welcome! Here's how to get started:
-
-### Setup
+Corrections to model cutoffs are the most useful thing you can send. Please include a link to the vendor's page. Go, Ruby and PHP support would be great too. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/dep-drift.git
-cd dep-drift
-npm install
-npm run build
+git clone https://github.com/Ajay702/dep-drift && cd dep-drift
+npm install && npm run test:run && npm run build
+node dist/index.js --dir /path/to/your/project
 ```
 
-### Development
-
-```bash
-npm run dev        # Watch mode (rebuilds on change)
-npm run lint       # Type-check
-npm test           # Run tests (watch mode)
-npm run test:run   # Run tests once
-```
-
-### Project Structure
-
-```
-src/
-├── index.ts          # Entry point
-├── cli.ts            # Commander setup
-├── run.ts            # Pipeline orchestration
-├── analyzer.ts       # Drift classification logic
-├── cache.ts          # Local filesystem cache
-├── cutoffs.ts        # Model cutoff database loader
-├── types.ts          # Shared TypeScript interfaces
-├── parsers/          # Dependency file parsers (npm, python, rust)
-├── registries/       # Registry API clients (npm, pypi, crates.io)
-└── reporters/        # Output formatters (terminal, json, markdown)
-```
-
-### Adding a New Model
-
-Edit `data/cutoffs.json`:
-
-```json
-{ "name": "your-model", "provider": "Provider", "cutoff": "2025-06-01" }
-```
-
-### Adding a New Ecosystem
-
-1. Create a parser in `src/parsers/` that implements `(dir: string) => Promise<Dependency[]>`
-2. Create a registry client in `src/registries/` that implements `(name, version) => Promise<Date | null>`
-3. Register both in their respective `index.ts` files
-
-### Running Against Test Fixtures
-
-```bash
-node dist/index.js --dir tests/fixtures/npm-project --model gpt-4o --verbose
-node dist/index.js --dir tests/fixtures/python-project --model claude-3.5-sonnet
-node dist/index.js --dir tests/fixtures/rust-project --model gpt-4.1
-```
-
----
-
-## Roadmap
-
-- [ ] `.depdriftrc.json` — project-level config (default model, ignored packages)
-- [ ] Monorepo support — recursive scanning of workspace packages
-- [ ] Go modules — `go.mod` parser + proxy.golang.org client
-- [ ] Composer (PHP) — `composer.json` parser
-- [ ] GitHub Action — first-class action with PR comment integration
-- [ ] `--ignore` flag — skip specific packages from the report
-
----
-
-## FAQ
-
-**Q: Are the cutoff dates exact?**
-
-No. AI providers don't always publish exact cutoff dates. The dates in `dep-drift` are conservative estimates. If a provider publishes an official date, we update. PRs welcome.
-
-**Q: What about packages the AI was fine-tuned on after cutoff?**
-
-Some providers do post-training updates. `dep-drift` only tracks the base training cutoff. If a model received specific fine-tuning on a newer version of a library, it might still know it — but that's hard to verify programmatically.
-
-**Q: Does this work in monorepos?**
-
-Currently it scans the directory you point it at. For monorepos, run it against each package directory or the root (it'll find the top-level `package.json`). Full workspace recursion is on the roadmap.
-
-**Q: Why is my package showing as "unknown"?**
-
-The exact version couldn't be found on the registry. This usually means the version in your `package.json` range doesn't exist as a published release (e.g., `^5.7.0` when the first release was `5.7.2`). With a lockfile present, this is rare.
-
----
+I built dep-drift with help from Claude Code. The tests, the sample output and the source for every cutoff date are all in this repo, so you can check them.
 
 ## License
 

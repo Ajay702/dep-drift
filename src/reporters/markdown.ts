@@ -1,41 +1,20 @@
+import { describe, versionLabel, day } from './describe.js';
 import type { DriftReport } from '../types.js';
 
+/** A report for PR comments and job summaries. */
 export function reportMarkdown(report: DriftReport): void {
   const { results, summary, model, cutoffDate } = report;
-  const lines: string[] = [];
-
-  lines.push(`# dep-drift Report`);
-  lines.push('');
-  lines.push(`**Model:** ${model} | **Cutoff:** ${cutoffDate.toISOString().split('T')[0]}`);
-  lines.push('');
-
   const drifted = results.filter((r) => r.status === 'drifted');
+  const lines = [`### dep-drift: ${model} (knows packages up to ${day(cutoffDate)})`, ''];
 
   if (drifted.length === 0) {
-    lines.push('All dependencies are within the model\'s training data. No drift detected.');
+    lines.push(`✅ All ${summary.safe} checked dependencies are on lines that existed before the cutoff.`);
   } else {
-    lines.push(`## Drifted Dependencies (${drifted.length})`);
-    lines.push('');
-    lines.push('| Package | Version | Published | Drift | Severity |');
-    lines.push('|---------|---------|-----------|-------|----------|');
-
+    lines.push('| Severity | Package | Version | Why |', '|---|---|---|---|');
     for (const r of drifted) {
-      const published = r.publishDate?.toISOString().split('T')[0] ?? '?';
-      const drift = r.driftDays ? `+${r.driftDays}d` : '?';
-      lines.push(`| ${r.dependency.ecosystem}/${r.dependency.name} | ${r.dependency.version} | ${published} | ${drift} | ${r.severity} |`);
+      lines.push(`| ${r.severity} | \`${r.dependency.name}\` | ${versionLabel(r)} | ${describe(r)} |`);
     }
   }
-
-  lines.push('');
-  lines.push('## Summary');
-  lines.push('');
-  lines.push(`| Metric | Count |`);
-  lines.push(`|--------|-------|`);
-  lines.push(`| Total | ${summary.total} |`);
-  lines.push(`| Safe | ${summary.safe} |`);
-  lines.push(`| Drifted | ${summary.drifted} |`);
-  lines.push(`| Unknown | ${summary.unknown} |`);
-  lines.push('');
-
+  lines.push('', `${summary.highSeverity} high · ${summary.mediumSeverity} medium · ${summary.lowSeverity} low · ${summary.safe} fine · ${summary.unknown} unknown`);
   console.log(lines.join('\n'));
 }

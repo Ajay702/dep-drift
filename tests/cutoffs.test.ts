@@ -1,47 +1,27 @@
 import { describe, it, expect } from 'vitest';
-import { getCutoffDate, listModels } from '../src/cutoffs.js';
+import { defaultModel, findModel, getCutoffDate, listModels } from '../src/cutoffs.js';
 
-describe('cutoffs', () => {
-  describe('getCutoffDate', () => {
-    it('returns a Date for known models', () => {
-      const date = getCutoffDate('gpt-4o');
-      expect(date).toBeInstanceOf(Date);
-      expect(date!.toISOString()).toContain('2024-10-01');
-    });
-
-    it('is case-insensitive', () => {
-      const lower = getCutoffDate('gpt-4o');
-      const upper = getCutoffDate('GPT-4O');
-      expect(lower).toEqual(upper);
-    });
-
-    it('returns null for unknown models', () => {
-      const date = getCutoffDate('nonexistent-model');
-      expect(date).toBeNull();
-    });
-
-    it('recognizes all supported models', () => {
-      const models = ['gpt-4o', 'gpt-4.1', 'claude-3.5-sonnet', 'claude-4-sonnet', 'gemini-2.5-pro', 'cursor-default'];
-      for (const m of models) {
-        expect(getCutoffDate(m)).toBeInstanceOf(Date);
-      }
-    });
+describe('model cutoff data', () => {
+  it('every model has a valid date and an official https source', () => {
+    for (const m of listModels()) {
+      expect(m.cutoff, m.name).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(Number.isNaN(new Date(m.cutoff).getTime()), m.name).toBe(false);
+      expect(m.source, m.name).toMatch(/^https:\/\/(platform\.claude\.com|developers\.openai\.com|ai\.google\.dev)\//);
+    }
   });
 
-  describe('listModels', () => {
-    it('returns an array of models', () => {
-      const models = listModels();
-      expect(Array.isArray(models)).toBe(true);
-      expect(models.length).toBeGreaterThan(0);
-    });
+  it('names and aliases are unique', () => {
+    const all = listModels().flatMap((m) => [m.name, ...(m.aliases ?? [])].map((n) => n.toLowerCase()));
+    expect(new Set(all).size).toBe(all.length);
+  });
 
-    it('each model has name, provider, and cutoff', () => {
-      const models = listModels();
-      for (const m of models) {
-        expect(m.name).toBeTruthy();
-        expect(m.provider).toBeTruthy();
-        expect(m.cutoff).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-      }
-    });
+  it('the default model exists', () => {
+    expect(findModel(defaultModel())).not.toBeNull();
+  });
+
+  it('looks up by name or alias, case-insensitively', () => {
+    expect(getCutoffDate('GPT-4o')?.toISOString().slice(0, 10)).toBe('2023-10-01');
+    expect(findModel('sonnet-5.5')?.name).toBe('claude-sonnet-5-5');
+    expect(getCutoffDate('nope')).toBeNull();
   });
 });

@@ -1,7 +1,7 @@
 {
   "name": "dep-drift",
   "version": "0.1.0",
-  "description": "AI Knowledge Gap Scanner — flags dependencies your AI coding assistant might hallucinate about",
+  "description": "Find the dependencies your AI coding assistant is too old to know about",
   "type": "module",
   "bin": {
     "dep-drift": "./dist/index.js"
@@ -19,7 +19,6 @@
     "llm",
     "dependencies",
     "audit",
-    "drift",
     "training-cutoff",
     "developer-tools",
     "cli",
@@ -27,17 +26,22 @@
     "copilot",
     "claude",
     "gpt",
-    "hallucination"
+    "hallucination",
+    "agents-md",
+    "knowledge-cutoff",
+    "lockfile",
+    "pypi",
+    "crates"
   ],
-  "author": "",
+  "author": "Ajay Raghav (https://github.com/Ajay702)",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/YOUR_USERNAME/dep-drift"
+    "url": "git+https://github.com/Ajay702/dep-drift.git"
   },
-  "homepage": "https://github.com/YOUR_USERNAME/dep-drift#readme",
+  "homepage": "https://github.com/Ajay702/dep-drift#readme",
   "bugs": {
-    "url": "https://github.com/YOUR_USERNAME/dep-drift/issues"
+    "url": "https://github.com/Ajay702/dep-drift/issues"
   },
   "files": [
     "dist",

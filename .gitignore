@@ -25,3 +25,4 @@ coverage/
 # Internal dev tracking (not part of the repo)
 CONTEXT.md
 TASKS.md
+*.tgz

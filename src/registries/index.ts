@@ -1,8 +1,9 @@
-import { fetchNpmDate } from './npm.js';
-import { fetchPypiDate } from './pypi.js';
-import { fetchCratesDate } from './crates.js';
-import { getCache, setCache } from '../cache.js';
-import type { Dependency } from '../types.js';
+import { fetchNpmTimeline } from './npm.js';
+import { fetchPypiTimeline } from './pypi.js';
+import { fetchCratesTimeline } from './crates.js';
+import { getCachedTimeline, setCachedTimeline } from '../cache.js';
+import { compareVersions, isStable, majorLine, minorLine } from '../semver.js';
+import type { DepInfo, Dependency, Ecosystem, Timeline } from '../types.js';
 
 interface FetchOptions {
   noCache: boolean;
@@ -10,81 +11,146 @@ interface FetchOptions {
   onProgress?: (done: number, total: number) => void;
 }
 
-export interface DepWithDate {
-  dependency: Dependency;
-  publishDate: Date | null;
-}
+const CONCURRENCY = 8;
 
-const CONCURRENCY = 10;
+const fetchers: Record<Ecosystem, (name: string) => Promise<Timeline | null>> = {
+  npm: fetchNpmTimeline,
+  pypi: fetchPypiTimeline,
+  crates: fetchCratesTimeline,
+};
 
-export async function fetchAllPublishDates(
-  deps: Dependency[],
-  opts: FetchOptions
-): Promise<DepWithDate[]> {
-  const results: DepWithDate[] = [];
-  const batches = chunk(deps, CONCURRENCY);
-  let completed = 0;
+export async function fetchAllInfo(deps: Dependency[], opts: FetchOptions): Promise<DepInfo[]> {
+  const results: DepInfo[] = new Array(deps.length);
+  let next = 0;
+  let done = 0;
 
-  for (const batch of batches) {
-    const promises = batch.map(async (dep) => {
-      const result = await fetchOne(dep, opts);
-      completed++;
-      opts.onProgress?.(completed, deps.length);
-      return result;
-    });
-    const batchResults = await Promise.all(promises);
-    results.push(...batchResults);
+  // A small worker pool: one slow package does not hold up a whole batch.
+  async function worker() {
+    while (next < deps.length) {
+      const i = next++;
+      results[i] = await infoFor(deps[i], opts);
+      done++;
+      opts.onProgress?.(done, deps.length);
+    }
   }
-
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, deps.length) }, worker));
   return results;
 }
 
-async function fetchOne(dep: Dependency, opts: FetchOptions): Promise<DepWithDate> {
+async function getTimeline(dep: Dependency, opts: FetchOptions): Promise<Timeline | null> {
   if (!opts.noCache) {
-    const cached = getCache(dep.ecosystem, dep.name, dep.version);
-    if (cached !== undefined) {
-      if (opts.verbose) {
-        const dateStr = cached ? cached.toISOString().split('T')[0] : 'unknown';
-        console.log(`  ${dep.ecosystem}/${dep.name}@${dep.version} → ${dateStr} (cached)`);
-      }
-      return { dependency: dep, publishDate: cached };
+    const cached = getCachedTimeline(dep.ecosystem, dep.name);
+    if (cached !== undefined) return cached;
+  }
+
+  let timeline: Timeline | null = null;
+  let failed = false;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      timeline = await fetchers[dep.ecosystem](dep.name);
+      failed = false;
+      break;
+    } catch {
+      failed = true; // network error: retry once
     }
   }
 
-  let publishDate: Date | null = null;
-
-  try {
-    switch (dep.ecosystem) {
-      case 'npm':
-        publishDate = await fetchNpmDate(dep.name, dep.version);
-        break;
-      case 'pypi':
-        publishDate = await fetchPypiDate(dep.name, dep.version);
-        break;
-      case 'crates':
-        publishDate = await fetchCratesDate(dep.name, dep.version);
-        break;
-    }
-  } catch {
-    publishDate = null;
-  }
-
-  if (!opts.noCache) {
-    setCache(dep.ecosystem, dep.name, dep.version, publishDate);
-  }
-
-  if (opts.verbose) {
-    const dateStr = publishDate ? publishDate.toISOString().split('T')[0] : 'unknown';
-    console.log(`  ${dep.ecosystem}/${dep.name}@${dep.version} → ${dateStr}`);
-  }
-
-  return { dependency: dep, publishDate };
+  // Only cache real answers, never a network failure.
+  if (!opts.noCache && !failed) setCachedTimeline(dep.ecosystem, dep.name, timeline);
+  return timeline;
 }
 
-function chunk<T>(arr: T[], size: number): T[][] {
-  const chunks: T[][] = [];
-  for (let i = 0; i < arr.length; i += size) {
-    chunks.push(arr.slice(i, i + size));
+async function infoFor(dep: Dependency, opts: FetchOptions): Promise<DepInfo> {
+  const timeline = await getTimeline(dep, opts);
+  const empty: DepInfo = {
+    dependency: dep,
+    resolvedVersion: dep.version,
+    estimated: false,
+    publishDate: null,
+    packageCreated: null,
+    majorLineStart: null,
+    minorLineStart: null,
+  };
+  if (!timeline || timeline.versions.size === 0) return empty;
+
+  let version = dep.version && timeline.versions.has(dep.version) ? dep.version : null;
+  let estimated = false;
+  if (!version) {
+    version = resolveFromSpec(dep, timeline);
+    estimated = true;
   }
-  return chunks;
+  if (!version) return { ...empty, resolvedVersion: null };
+
+  const info: DepInfo = {
+    dependency: dep,
+    resolvedVersion: version,
+    estimated,
+    publishDate: timeline.versions.get(version) ?? null,
+    packageCreated: earliest(timeline, () => true),
+    majorLineStart: earliestStableOrSelf(timeline, version, majorLine),
+    minorLineStart: earliestStableOrSelf(timeline, version, minorLine),
+  };
+
+  if (opts.verbose) {
+    const d = info.publishDate?.toISOString().slice(0, 10) ?? '?';
+    process.stderr.write(`  ${dep.ecosystem}/${dep.name}@${version}${estimated ? ' (estimated)' : ''} → ${d}\n`);
+  }
+  return info;
+}
+
+function earliest(timeline: Timeline, keep: (v: string) => boolean): Date | null {
+  let min: Date | null = null;
+  for (const [v, d] of timeline.versions) {
+    if (keep(v) && (!min || d < min)) min = d;
+  }
+  return min;
+}
+
+/**
+ * When did the line (major or minor) containing `version` first ship?
+ * Uses stable releases only: a 5.0.0-beta does not mean the model knows 5.x.
+ * If you are on a prerelease of a line with no stable release yet, that prerelease counts.
+ */
+function earliestStableOrSelf(
+  timeline: Timeline,
+  version: string,
+  line: (v: string) => string | null,
+): Date | null {
+  const target = line(version);
+  if (!target) return timeline.versions.get(version) ?? null;
+  const stable = earliest(timeline, (v) => isStable(v) && line(v) === target);
+  return stable ?? earliest(timeline, (v) => line(v) === target);
+}
+
+/**
+ * Best guess at what a fresh install of `spec` would get, for manifests without a lockfile.
+ */
+export function resolveFromSpec(dep: Dependency, timeline: Timeline): string | null {
+  const spec = dep.spec.trim();
+  const stable = [...timeline.versions.keys()].filter(isStable).sort(compareVersions);
+  const highest = (keep: (v: string) => boolean) => [...stable].reverse().find(keep) ?? null;
+
+  const bound = spec.match(/\d+(?:\.\d+)*/)?.[0] ?? null;
+  const latest = timeline.latest && timeline.versions.has(timeline.latest) ? timeline.latest : stable.at(-1) ?? null;
+
+  if (!bound || spec === '*' || spec === 'latest') return latest;
+
+  // Exact pins: npm "1.2.3", pip "==1.2.3", cargo "=1.2.3"
+  if (/^(==|=)?\s*\d+(\.\d+)*$/.test(spec) && dep.ecosystem !== 'crates' && timeline.versions.has(bound)) {
+    return bound;
+  }
+  if (/^=\s*\d/.test(spec) && timeline.versions.has(bound)) return bound;
+
+  // Upper-unbounded ranges install the newest release.
+  if (/^>=?/.test(spec) && !/</.test(spec)) return latest;
+
+  // Tilde (npm "~1.2.3", pip "~=1.2.3") stays within the minor line.
+  if (spec.startsWith('~')) {
+    const line = minorLine(bound);
+    return highest((v) => minorLine(v) === line) ?? latest;
+  }
+
+  // Caret and Cargo's bare "1.2" stay within the major line (minor line for 0.x).
+  const line = majorLine(bound);
+  return highest((v) => majorLine(v) === line && compareVersions(v, bound) >= 0) ?? latest;
 }

@@ -1,129 +1,59 @@
 import { describe, it, expect } from 'vitest';
-import { analyze } from '../src/analyzer.js';
+import { analyze, classify } from '../src/analyzer.js';
+import type { DepInfo } from '../src/types.js';
+
+const cutoff = new Date('2025-01-01T00:00:00Z');
+const d = (s: string) => new Date(`${s}T00:00:00Z`);
+
+function info(over: Partial<DepInfo>): DepInfo {
+  return {
+    dependency: { name: 'pkg', version: '1.0.0', spec: '^1.0.0', ecosystem: 'npm', sourceFile: 'package.json' },
+    resolvedVersion: '1.0.0',
+    estimated: false,
+    publishDate: d('2020-01-01'),
+    packageCreated: d('2020-01-01'),
+    majorLineStart: d('2020-01-01'),
+    minorLineStart: d('2020-01-01'),
+    ...over,
+  };
+}
+
+describe('classify', () => {
+  it('a patch release after the cutoff is not drift', () => {
+    const r = classify(info({ publishDate: d('2025-06-01') }), cutoff);
+    expect(r.status).toBe('safe');
+    expect(r.severity).toBe('none');
+  });
+
+  it('a package first published after the cutoff is high', () => {
+    const r = classify(info({ packageCreated: d('2025-02-01'), majorLineStart: d('2025-02-01'), minorLineStart: d('2025-02-01') }), cutoff);
+    expect(r).toMatchObject({ status: 'drifted', reason: 'new-package', severity: 'high', driftDays: 31 });
+  });
+
+  it('a major line that started after the cutoff is high', () => {
+    const r = classify(info({ majorLineStart: d('2025-03-01'), minorLineStart: d('2025-03-01') }), cutoff);
+    expect(r).toMatchObject({ reason: 'new-major', severity: 'high' });
+  });
+
+  it('a new minor line is low at first, medium after 90 days', () => {
+    expect(classify(info({ minorLineStart: d('2025-02-01') }), cutoff)).toMatchObject({ reason: 'new-minor', severity: 'low' });
+    expect(classify(info({ minorLineStart: d('2025-06-01') }), cutoff)).toMatchObject({ reason: 'new-minor', severity: 'medium' });
+  });
+
+  it('missing registry data is unknown, not safe', () => {
+    expect(classify(info({ packageCreated: null }), cutoff).status).toBe('unknown');
+    expect(classify(info({ resolvedVersion: null }), cutoff).status).toBe('unknown');
+  });
+});
 
 describe('analyze', () => {
-  const cutoff = new Date('2025-01-01');
-
-  it('marks deps published before cutoff as safe', () => {
-    const input = [
-      {
-        dependency: { name: 'express', version: '4.18.0', ecosystem: 'npm' as const, sourceFile: 'package.json' },
-        publishDate: new Date('2024-06-15'),
-      },
-    ];
-
-    const report = analyze(input, 'test-model', cutoff);
-    expect(report.results[0].status).toBe('safe');
-    expect(report.results[0].severity).toBe('none');
-    expect(report.results[0].driftDays).toBe(0);
-  });
-
-  it('marks deps published after cutoff as drifted', () => {
-    const input = [
-      {
-        dependency: { name: 'hono', version: '4.0.0', ecosystem: 'npm' as const, sourceFile: 'package.json' },
-        publishDate: new Date('2025-04-15'),
-      },
-    ];
-
-    const report = analyze(input, 'test-model', cutoff);
-    expect(report.results[0].status).toBe('drifted');
-    expect(report.results[0].driftDays).toBe(104); // Jan 1 → Apr 15
-    expect(report.results[0].severity).toBe('medium');
-  });
-
-  it('classifies severity correctly', () => {
-    const input = [
-      {
-        dependency: { name: 'low-drift', version: '1.0.0', ecosystem: 'npm' as const, sourceFile: 'package.json' },
-        publishDate: new Date('2025-02-15'), // 46 days after cutoff
-      },
-      {
-        dependency: { name: 'med-drift', version: '1.0.0', ecosystem: 'npm' as const, sourceFile: 'package.json' },
-        publishDate: new Date('2025-06-01'), // ~150 days
-      },
-      {
-        dependency: { name: 'high-drift', version: '1.0.0', ecosystem: 'npm' as const, sourceFile: 'package.json' },
-        publishDate: new Date('2026-03-01'), // ~425 days
-      },
-    ];
-
-    const report = analyze(input, 'test-model', cutoff);
-    expect(report.results.find((r) => r.dependency.name === 'high-drift')!.severity).toBe('high');
-    expect(report.results.find((r) => r.dependency.name === 'med-drift')!.severity).toBe('medium');
-    expect(report.results.find((r) => r.dependency.name === 'low-drift')!.severity).toBe('low');
-  });
-
-  it('marks deps with null publishDate as unknown', () => {
-    const input = [
-      {
-        dependency: { name: 'mystery', version: '0.0.1', ecosystem: 'npm' as const, sourceFile: 'package.json' },
-        publishDate: null,
-      },
-    ];
-
-    const report = analyze(input, 'test-model', cutoff);
-    expect(report.results[0].status).toBe('unknown');
-    expect(report.results[0].severity).toBe('none');
-    expect(report.results[0].driftDays).toBeNull();
-  });
-
-  it('builds correct summary counts', () => {
-    const input = [
-      {
-        dependency: { name: 'safe-pkg', version: '1.0.0', ecosystem: 'npm' as const, sourceFile: 'package.json' },
-        publishDate: new Date('2024-06-01'),
-      },
-      {
-        dependency: { name: 'drifted-pkg', version: '2.0.0', ecosystem: 'npm' as const, sourceFile: 'package.json' },
-        publishDate: new Date('2025-08-01'),
-      },
-      {
-        dependency: { name: 'unknown-pkg', version: '3.0.0', ecosystem: 'npm' as const, sourceFile: 'package.json' },
-        publishDate: null,
-      },
-    ];
-
-    const report = analyze(input, 'test-model', cutoff);
-    expect(report.summary.total).toBe(3);
-    expect(report.summary.safe).toBe(1);
-    expect(report.summary.drifted).toBe(1);
-    expect(report.summary.unknown).toBe(1);
-  });
-
-  it('sorts results by severity (worst first)', () => {
-    const input = [
-      {
-        dependency: { name: 'low', version: '1.0.0', ecosystem: 'npm' as const, sourceFile: 'package.json' },
-        publishDate: new Date('2025-02-01'),
-      },
-      {
-        dependency: { name: 'high', version: '1.0.0', ecosystem: 'npm' as const, sourceFile: 'package.json' },
-        publishDate: new Date('2026-06-01'),
-      },
-      {
-        dependency: { name: 'safe', version: '1.0.0', ecosystem: 'npm' as const, sourceFile: 'package.json' },
-        publishDate: new Date('2024-01-01'),
-      },
-    ];
-
-    const report = analyze(input, 'test-model', cutoff);
-    expect(report.results[0].severity).toBe('high');
-    expect(report.results[1].severity).toBe('low');
-    expect(report.results[2].severity).toBe('none');
-  });
-
-  it('includes model and cutoff in report', () => {
-    const input = [
-      {
-        dependency: { name: 'x', version: '1.0.0', ecosystem: 'npm' as const, sourceFile: 'package.json' },
-        publishDate: new Date('2024-06-01'),
-      },
-    ];
-
-    const report = analyze(input, 'gpt-4o', cutoff);
-    expect(report.model).toBe('gpt-4o');
-    expect(report.cutoffDate).toEqual(cutoff);
-    expect(report.scannedAt).toBeInstanceOf(Date);
+  it('sorts by severity and summarises', () => {
+    const report = analyze(
+      [info({}), info({ majorLineStart: d('2025-03-01') }), info({ minorLineStart: d('2025-06-01') })],
+      'test-model',
+      cutoff,
+    );
+    expect(report.results.map((r) => r.severity)).toEqual(['high', 'medium', 'none']);
+    expect(report.summary).toMatchObject({ total: 3, safe: 1, drifted: 2, highSeverity: 1, mediumSeverity: 1 });
   });
 });

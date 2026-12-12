@@ -5,7 +5,7 @@ Thanks for wanting to contribute! This project is intentionally small and focuse
 ## Quick Start
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/dep-drift.git
+git clone https://github.com/Ajay702/dep-drift.git
 cd dep-drift
 npm install
 npm run build
@@ -19,7 +19,8 @@ node dist/index.js --help
 - Improved model cutoff dates (with sources)
 - Bug fixes with failing tests
 - Performance improvements (especially registry fetch speed)
-- CI integrations (GitHub Action, GitLab CI template)
+- CI templates (GitLab CI, CircleCI)
+- Private registry support (.npmrc, pip index-url)
 
 **Good first issues:**
 - Adding a new model to `data/cutoffs.json`
@@ -58,19 +59,20 @@ export async function parseGo(dir: string): Promise<Dependency[]> {
 ### 2. Registry Client (`src/registries/go.ts`)
 
 ```typescript
-export async function fetchGoDate(name: string, version: string): Promise<Date | null> {
-  // Hit proxy.golang.org or similar API
-  // Return the publish/commit date for that version
+import type { Timeline } from '../types.js';
+
+export async function fetchGoTimeline(name: string): Promise<Timeline | null> {
+  // Ask proxy.golang.org for every version of the module and its publish date.
+  // Return { versions: Map<version, Date>, latest } or null if it does not exist.
 }
 ```
 
 ### 3. Wire It Up
 
 - Add to `src/parsers/index.ts` (the `parsers` array)
-- Add to `src/registries/index.ts` (the `switch` statement)
+- Add to `src/registries/index.ts` (the `fetchers` map)
 - Add `'go'` to the `Ecosystem` type in `src/types.ts`
-- Add test fixtures in `tests/fixtures/go-project/`
-- Add unit tests in `tests/parsers/go.test.ts`
+- Add tests to `tests/parsers.test.ts` (the `project()` helper makes throwaway fixture folders)
 
 ### 4. Test It
 
@@ -85,10 +87,10 @@ npm run test:run
 Edit `data/cutoffs.json` and add an entry:
 
 ```json
-{ "name": "model-name", "provider": "Provider", "cutoff": "2025-06-01" }
+{ "name": "model-name", "provider": "Provider", "cutoff": "2025-06-01", "source": "https://vendor.example/docs/model-name" }
 ```
 
-The cutoff date should be the approximate date after which the model has no training data. If you have a source (blog post, documentation), mention it in your PR description.
+Use the training-data or knowledge cutoff from the vendor's own model page, and put that page in `source`. If the vendor gives only a month, use the 1st. Guesses, blog posts or "the model told me" are not enough, because everyone's results depend on these dates.
 
 ## Code Style
 

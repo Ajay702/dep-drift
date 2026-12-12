@@ -1,70 +1,67 @@
 import path from 'node:path';
-import { getCutoffDate } from './cutoffs.js';
+import { existsSync } from 'node:fs';
+import { getCutoffDate, defaultModel } from './cutoffs.js';
 import { discoverAndParse } from './parsers/index.js';
-import { fetchAllPublishDates } from './registries/index.js';
+import { fetchAllInfo } from './registries/index.js';
 import { analyze } from './analyzer.js';
 import { report } from './reporters/index.js';
-import type { Config } from './types.js';
+import { writeContext } from './reporters/context.js';
+import type { Config, Severity } from './types.js';
 
-export async function run(config: Config) {
-  const cutoff = getCutoffDate(config.model);
-  if (!cutoff) {
-    console.error(`Unknown model: "${config.model}". Run "dep-drift models" to see available models.`);
-    process.exit(1);
-    return;
+/** Runs a scan and returns the process exit code: 0 ok, 1 --fail-on threshold hit, 2 usage error. */
+export async function run(config: Config): Promise<number> {
+  let label = config.model;
+  let cutoff: Date | null;
+  if (config.cutoff) {
+    cutoff = new Date(`${config.cutoff.length === 7 ? `${config.cutoff}-01` : config.cutoff}T00:00:00Z`);
+    label = `custom cutoff`;
+  } else {
+    cutoff = getCutoffDate(config.model);
+  }
+  if (!cutoff || Number.isNaN(cutoff.getTime())) {
+    console.error(`Unknown model "${config.model}". Run "dep-drift models" to see the list, or pass --cutoff YYYY-MM-DD.`);
+    return 2;
   }
 
   const dir = path.resolve(config.dir);
-  const startTime = Date.now();
-
-  if (config.verbose) {
-    console.log(`Scanning: ${dir}`);
-    console.log(`Model: ${config.model} (cutoff: ${cutoff.toISOString().split('T')[0]})`);
+  if (!existsSync(dir)) {
+    console.error(`Directory not found: ${dir}`);
+    return 2;
   }
 
+  // Progress goes to stderr, and only to a terminal, so `-f json | jq` always gets clean JSON.
+  const showProgress = !config.verbose && process.stderr.isTTY;
   const deps = await discoverAndParse(dir, config.ecosystem);
 
   if (deps.length === 0) {
-    console.log('No dependencies found to scan.');
-    console.log('');
-    console.log('Looked for: package.json, requirements.txt, pyproject.toml, Cargo.toml');
-    process.exit(0);
-    return;
+    console.error('No dependencies found. Looked for package.json, requirements.txt, pyproject.toml and Cargo.toml.');
+    return 0;
   }
 
-  if (config.verbose) {
-    console.log(`Found ${deps.length} dependencies. Checking publish dates...\n`);
-  } else {
-    process.stdout.write(`Checking ${deps.length} dependencies...`);
-  }
-
-  const depsWithDates = await fetchAllPublishDates(deps, {
+  const start = Date.now();
+  const infos = await fetchAllInfo(deps, {
     noCache: config.noCache,
     verbose: config.verbose,
-    onProgress: config.verbose
-      ? undefined
-      : (done, total) => {
-          process.stdout.write(`\rChecking ${deps.length} dependencies... ${done}/${total}`);
-        },
+    onProgress: showProgress ? (d, t) => process.stderr.write(`\rChecking ${t} dependencies… ${d}/${t}`) : undefined,
   });
+  if (showProgress) process.stderr.write(`\r\x1b[2KChecked ${deps.length} dependencies in ${((Date.now() - start) / 1000).toFixed(1)}s\n`);
 
-  if (!config.verbose) {
-    const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
-    process.stdout.write(`\rChecked ${deps.length} dependencies in ${elapsed}s            \n`);
+  const result = analyze(infos, label, cutoff);
+  if (label === defaultModel() && !config.cutoff && config.format === 'terminal') {
+    process.stderr.write(`(Using the default model. Pass --model to match the assistant you use.)\n`);
+  }
+  if (config.write) {
+    writeContext(result, path.resolve(config.write));
+    const n = result.results.filter((r) => r.status === 'drifted' && r.severity !== 'low').length;
+    console.error(`Wrote ${n} package note(s) to ${config.write}`);
+  } else {
+    report(result, config.format);
   }
 
-  const driftReport = analyze(depsWithDates, config.model, cutoff);
-  report(driftReport, config.format);
-
-  // CI exit code: fail if drift meets threshold
   if (config.failOn) {
-    const severityRank = { low: 1, medium: 2, high: 3, none: 0 };
-    const threshold = severityRank[config.failOn] || 0;
-    const worstSeverity = Math.max(
-      ...driftReport.results.map((r) => severityRank[r.severity] || 0)
-    );
-    if (worstSeverity >= threshold && threshold > 0) {
-      process.exit(1);
-    }
+    const rank: Record<Severity, number> = { none: 0, low: 1, medium: 2, high: 3 };
+    const worst = Math.max(0, ...result.results.map((r) => rank[r.severity]));
+    if (worst >= rank[config.failOn]) return 1;
   }
+  return 0;
 }

@@ -1,76 +1,76 @@
-import type { Dependency, DriftResult, DriftReport, DriftSummary, Severity } from './types.js';
+import type { DepInfo, DriftReason, DriftResult, DriftReport, DriftSummary, Severity } from './types.js';
 
-interface DepWithDate {
-  dependency: Dependency;
-  publishDate: Date | null;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function analyze(infos: DepInfo[], model: string, cutoff: Date): DriftReport {
+  const results = infos.map((i) => classify(i, cutoff));
+
+  const order: Record<Severity, number> = { high: 0, medium: 1, low: 2, none: 3 };
+  results.sort(
+    (a, b) =>
+      order[a.severity] - order[b.severity] ||
+      (b.driftDays ?? 0) - (a.driftDays ?? 0) ||
+      a.dependency.name.localeCompare(b.dependency.name),
+  );
+
+  return { model, cutoffDate: cutoff, results, summary: buildSummary(results), scannedAt: new Date() };
 }
 
-export function analyze(depsWithDates: DepWithDate[], model: string, cutoff: Date): DriftReport {
-  const results: DriftResult[] = depsWithDates.map((d) => classifyDep(d, cutoff));
-
-  results.sort((a, b) => {
-    const severityOrder: Record<Severity, number> = { high: 0, medium: 1, low: 2, none: 3 };
-    return severityOrder[a.severity] - severityOrder[b.severity];
-  });
-
-  const summary = buildSummary(results);
-
-  return {
-    model,
-    cutoffDate: cutoff,
-    results,
-    summary,
-    scannedAt: new Date(),
+/**
+ * A patch release after the cutoff rarely changes an API, so it does not count as drift.
+ * What matters is whether the model could have seen the package, the major line, or the
+ * minor line you are on.
+ */
+export function classify(info: DepInfo, cutoff: Date): DriftResult {
+  const base = {
+    dependency: info.dependency,
+    resolvedVersion: info.resolvedVersion,
+    estimated: info.estimated,
+    publishDate: info.publishDate,
   };
-}
 
-function classifyDep(d: DepWithDate, cutoff: Date): DriftResult {
-  if (!d.publishDate) {
-    return {
-      dependency: d.dependency,
-      publishDate: null,
-      status: 'unknown',
-      driftDays: null,
-      severity: 'none',
-    };
+  if (!info.resolvedVersion || !info.packageCreated) {
+    return { ...base, status: 'unknown', reason: null, since: null, driftDays: null, severity: 'none' };
   }
 
-  const diffMs = d.publishDate.getTime() - cutoff.getTime();
-  const driftDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+  const after = (d: Date | null) => !!d && d.getTime() > cutoff.getTime();
+  const days = (d: Date) => Math.ceil((d.getTime() - cutoff.getTime()) / DAY_MS);
 
-  if (driftDays <= 0) {
-    return {
-      dependency: d.dependency,
-      publishDate: d.publishDate,
-      status: 'safe',
-      driftDays: 0,
-      severity: 'none',
-    };
+  let reason: DriftReason | null = null;
+  let since: Date | null = null;
+  if (after(info.packageCreated)) {
+    reason = 'new-package';
+    since = info.packageCreated;
+  } else if (after(info.majorLineStart)) {
+    reason = 'new-major';
+    since = info.majorLineStart;
+  } else if (after(info.minorLineStart)) {
+    reason = 'new-minor';
+    since = info.minorLineStart;
   }
 
-  return {
-    dependency: d.dependency,
-    publishDate: d.publishDate,
-    status: 'drifted',
-    driftDays,
-    severity: getSeverity(driftDays),
-  };
+  if (!reason || !since) {
+    return { ...base, status: 'safe', reason: null, since: null, driftDays: 0, severity: 'none' };
+  }
+
+  const driftDays = days(since);
+  return { ...base, status: 'drifted', reason, since, driftDays, severity: severityFor(reason, driftDays) };
 }
 
-function getSeverity(driftDays: number): Severity {
-  if (driftDays > 365) return 'high';
-  if (driftDays > 90) return 'medium';
-  return 'low';
+export function severityFor(reason: DriftReason, driftDays: number): Severity {
+  if (reason === 'new-package' || reason === 'new-major') return 'high';
+  return driftDays > 90 ? 'medium' : 'low';
 }
 
 function buildSummary(results: DriftResult[]): DriftSummary {
+  const count = (f: (r: DriftResult) => boolean) => results.filter(f).length;
   return {
     total: results.length,
-    safe: results.filter((r) => r.status === 'safe').length,
-    drifted: results.filter((r) => r.status === 'drifted').length,
-    unknown: results.filter((r) => r.status === 'unknown').length,
-    highSeverity: results.filter((r) => r.severity === 'high').length,
-    mediumSeverity: results.filter((r) => r.severity === 'medium').length,
-    lowSeverity: results.filter((r) => r.severity === 'low').length,
+    safe: count((r) => r.status === 'safe'),
+    drifted: count((r) => r.status === 'drifted'),
+    unknown: count((r) => r.status === 'unknown'),
+    highSeverity: count((r) => r.severity === 'high'),
+    mediumSeverity: count((r) => r.severity === 'medium'),
+    lowSeverity: count((r) => r.severity === 'low'),
   };
 }

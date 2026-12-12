@@ -1,17 +1,23 @@
-export async function fetchPypiDate(name: string, version: string): Promise<Date | null> {
-  const url = `https://pypi.org/pypi/${encodeURIComponent(name)}/${version}/json`;
-  const res = await fetch(url, {
-    headers: { Accept: 'application/json' },
-  });
+import type { Timeline } from '../types.js';
 
+export async function fetchPypiTimeline(name: string): Promise<Timeline | null> {
+  const url = `https://pypi.org/pypi/${encodeURIComponent(name)}/json`;
+  const res = await fetch(url, { headers: { Accept: 'application/json' } });
   if (!res.ok) return null;
 
   const data = (await res.json()) as {
-    urls?: Array<{ upload_time_iso_8601?: string }>;
+    info?: { version?: string };
+    releases?: Record<string, Array<{ upload_time_iso_8601?: string; yanked?: boolean }>>;
   };
 
-  const uploadTime = data.urls?.[0]?.upload_time_iso_8601;
-  if (!uploadTime) return null;
-
-  return new Date(uploadTime);
+  const versions = new Map<string, Date>();
+  for (const [v, files] of Object.entries(data.releases ?? {})) {
+    // A release's date is its earliest uploaded file. Releases with no files are skipped.
+    const times = files
+      .map((f) => f.upload_time_iso_8601)
+      .filter((t): t is string => !!t)
+      .map((t) => new Date(t).getTime());
+    if (times.length > 0) versions.set(v, new Date(Math.min(...times)));
+  }
+  return { versions, latest: data.info?.version ?? null };
 }

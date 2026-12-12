@@ -2,73 +2,103 @@ import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import type { Dependency } from '../types.js';
 
+// Specs that do not point at a version on the public registry.
+const NON_REGISTRY = /^(workspace:|file:|link:|portal:|patch:|git\+|git:|github:|https?:|[\w.-]+\/[\w.-]+(#.*)?$)/;
+
 export async function parseNpm(dir: string): Promise<Dependency[]> {
   const pkgPath = path.join(dir, 'package.json');
   if (!existsSync(pkgPath)) return [];
 
-  const raw = readFileSync(pkgPath, 'utf-8');
-  const pkg = JSON.parse(raw);
-
-  const allDeps: Record<string, string> = {
-    ...(pkg.dependencies || {}),
+  const pkg = JSON.parse(readFileSync(pkgPath, 'utf-8'));
+  const all: Record<string, string> = {
+    ...(pkg.optionalDependencies || {}),
     ...(pkg.devDependencies || {}),
+    ...(pkg.dependencies || {}),
   };
 
-  const lockVersions = readLockfile(dir);
-
+  const locked = readLockfiles(dir);
   const results: Dependency[] = [];
 
-  for (const [name, range] of Object.entries(allDeps)) {
-    const version = lockVersions.get(name) || cleanVersion(range);
-    if (!version) continue;
+  for (const [key, rawSpec] of Object.entries(all)) {
+    if (typeof rawSpec !== 'string') continue;
+    let name = key;
+    let spec = rawSpec.trim();
 
-    results.push({
-      name,
-      version,
-      ecosystem: 'npm',
-      sourceFile: 'package.json',
-    });
+    // Aliases: "my-react": "npm:react@^18"
+    const alias = spec.match(/^npm:((?:@[^/]+\/)?[^@]+)(?:@(.*))?$/);
+    if (alias) {
+      name = alias[1];
+      spec = alias[2] || 'latest';
+    }
+    if (NON_REGISTRY.test(spec)) continue;
+
+    const version = installedVersion(dir, key) ?? locked.get(key) ?? exactVersion(spec);
+    results.push({ name, version, spec, ecosystem: 'npm', sourceFile: 'package.json' });
   }
 
   return results;
 }
 
-function readLockfile(dir: string): Map<string, string> {
-  const versions = new Map<string, string>();
-
-  const lockPath = path.join(dir, 'package-lock.json');
-  if (!existsSync(lockPath)) return versions;
-
+/** The version actually on disk wins: it is what the code runs against. */
+function installedVersion(dir: string, name: string): string | null {
+  const p = path.join(dir, 'node_modules', name, 'package.json');
+  if (!existsSync(p)) return null;
   try {
-    const raw = readFileSync(lockPath, 'utf-8');
-    const lock = JSON.parse(raw);
-
-    // lockfile v3 format (npm 7+)
-    if (lock.packages) {
-      for (const [key, info] of Object.entries(lock.packages)) {
-        if (!key.startsWith('node_modules/')) continue;
-        const name = key.replace('node_modules/', '');
-        const ver = (info as { version?: string }).version;
-        if (ver) versions.set(name, ver);
-      }
-    }
-
-    // lockfile v1 format fallback
-    if (lock.dependencies && versions.size === 0) {
-      for (const [name, info] of Object.entries(lock.dependencies)) {
-        const ver = (info as { version?: string }).version;
-        if (ver) versions.set(name, ver);
-      }
-    }
+    return (JSON.parse(readFileSync(p, 'utf-8')) as { version?: string }).version ?? null;
   } catch {
-    // ignore malformed lockfiles
+    return null;
+  }
+}
+
+function exactVersion(spec: string): string | null {
+  return /^\d+\.\d+\.\d+(-[\w.]+)?$/.test(spec) ? spec : null;
+}
+
+function readLockfiles(dir: string): Map<string, string> {
+  const versions = new Map<string, string>();
+  const read = (f: string) => {
+    const p = path.join(dir, f);
+    return existsSync(p) ? readFileSync(p, 'utf-8') : null;
+  };
+
+  // npm: package-lock.json (v2/v3 "packages", v1 "dependencies")
+  const npmLock = read('package-lock.json');
+  if (npmLock) {
+    try {
+      const lock = JSON.parse(npmLock);
+      for (const [key, info] of Object.entries(lock.packages ?? {})) {
+        if (!key.startsWith('node_modules/') || key.lastIndexOf('node_modules/') !== 0) continue;
+        const ver = (info as { version?: string }).version;
+        if (ver) versions.set(key.slice('node_modules/'.length), ver);
+      }
+      if (versions.size === 0) {
+        for (const [name, info] of Object.entries(lock.dependencies ?? {})) {
+          const ver = (info as { version?: string }).version;
+          if (ver) versions.set(name, ver);
+        }
+      }
+    } catch {
+      // ignore malformed lockfiles
+    }
+  }
+
+  // pnpm: importers['.'] → "name:\n  specifier: ...\n  version: 1.2.3(peer@x)"
+  const pnpmLock = read('pnpm-lock.yaml');
+  if (pnpmLock) {
+    const re = /^ {6}'?([^'\s:][^'\n]*?)'?:\n {8}specifier: .*\n {8}version: ([^\s(]+)/gm;
+    for (const m of pnpmLock.matchAll(re)) {
+      if (!versions.has(m[1])) versions.set(m[1], m[2]);
+    }
+  }
+
+  // yarn: v1 `"name@^1.0.0":\n  version "1.2.3"`, berry `"name@npm:^1.0.0":\n  version: 1.2.3`
+  const yarnLock = read('yarn.lock');
+  if (yarnLock) {
+    const re = /^"?((?:@[^/@\s]+\/)?[^@\s"]+)@[^\n]*:\n\s+version:? "?([^"\s]+)"?/gm;
+    for (const m of yarnLock.matchAll(re)) {
+      if (!versions.has(m[1])) versions.set(m[1], m[2]);
+    }
   }
 
   return versions;
-}
-
-function cleanVersion(range: string): string | null {
-  const cleaned = range.replace(/^[\^~>=<\s]+/, '').split(/\s/)[0];
-  if (/^\d+\.\d+\.\d+/.test(cleaned)) return cleaned;
-  return null;
 }
