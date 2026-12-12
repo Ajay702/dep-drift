@@ -117,6 +117,7 @@ Without `--model`, it uses `claude-sonnet-5-5`. Set the model you actually use, 
 ## Limits, honestly
 
 - **A cutoff is a date, not a guarantee.** Models know less about the last few months before their cutoff, and assistants with web search or docs tools can look things up. Treat this as a "check the docs" list, not proof the model is wrong.
+- **0.x packages can be over-flagged.** Under semver, every 0.x minor can break things, so `0.163` counts as a new line. Projects like FastAPI stay on 0.x for years and rarely break, so read their "high" as "check the changelog".
 - **One folder per run.** In a monorepo, run it in each package with `--dir`.
 - **Public registries only.** Private npm registries and internal PyPI mirrors aren't read yet, so those packages show up as "could not check".
 - **Direct dependencies only.** Your AI writes code against what you import, so transitive packages are skipped on purpose.

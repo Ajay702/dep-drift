@@ -36,6 +36,12 @@ describe('npm', () => {
     expect(byName(await parseNpm(pnpm)).react.version).toBe('18.3.1');
     expect(byName(await parseNpm(pnpm))['@scope/pkg'].version).toBe('1.2.0');
 
+    const pnpm6 = project({
+      'package.json': JSON.stringify({ dependencies: { next: '^13.3.0', local: 'link:../local' } }),
+      'pnpm-lock.yaml': "lockfileVersion: '6.0'\n\ndependencies:\n  next:\n    specifier: ^13.3.0\n    version: 13.3.4(react@18.2.0)\n  other:\n    specifier: link:../x\n    version: link:../x\n",
+    });
+    expect(byName(await parseNpm(pnpm6)).next.version).toBe('13.3.4');
+
     const yarn = project({
       'package.json': JSON.stringify({ dependencies: { lodash: '^4.17.0' } }),
       'yarn.lock': '"lodash@^4.17.0":\n  version "4.17.21"\n',

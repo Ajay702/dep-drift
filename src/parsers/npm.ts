@@ -82,12 +82,13 @@ function readLockfiles(dir: string): Map<string, string> {
     }
   }
 
-  // pnpm: importers['.'] → "name:\n  specifier: ...\n  version: 1.2.3(peer@x)"
+  // pnpm v6–v9+: "name:\n  specifier: ...\n  version: 1.2.3(peer@x)". v6 puts these at the top
+  // level (2 spaces), v9 under importers['.'] (6 spaces), so match any indentation.
   const pnpmLock = read('pnpm-lock.yaml');
   if (pnpmLock) {
-    const re = /^ {6}'?([^'\s:][^'\n]*?)'?:\n {8}specifier: .*\n {8}version: ([^\s(]+)/gm;
+    const re = /^( +)'?([^'\s:][^'\n]*?)'?:\n\1 {2}specifier: .*\n\1 {2}version: ([^\s(]+)/gm;
     for (const m of pnpmLock.matchAll(re)) {
-      if (!versions.has(m[1])) versions.set(m[1], m[2]);
+      if (!versions.has(m[2]) && /^\d/.test(m[3])) versions.set(m[2], m[3]);
     }
   }
 
