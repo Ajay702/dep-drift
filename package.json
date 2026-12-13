@@ -1,6 +1,6 @@
 {
   "name": "llm-dep-drift",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Find the dependencies your AI coding assistant is too old to know about",
   "type": "module",
   "bin": {

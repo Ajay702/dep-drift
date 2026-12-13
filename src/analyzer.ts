@@ -1,4 +1,5 @@
-import type { DepInfo, DriftReason, DriftResult, DriftReport, DriftSummary, Severity } from './types.js';
+import { compareVersions, isStable } from './semver.js';
+import type { DepInfo, Timeline, DriftReason, DriftResult, DriftReport, DriftSummary, Severity } from './types.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -27,6 +28,8 @@ export function classify(info: DepInfo, cutoff: Date): DriftResult {
     resolvedVersion: info.resolvedVersion,
     estimated: info.estimated,
     publishDate: info.publishDate,
+    knownVersion: info.timeline ? lastKnownVersion(info.timeline, cutoff) : null,
+    repo: info.timeline?.repo ?? null,
   };
 
   if (!info.resolvedVersion || !info.packageCreated) {
@@ -55,6 +58,16 @@ export function classify(info: DepInfo, cutoff: Date): DriftResult {
 
   const driftDays = days(since);
   return { ...base, status: 'drifted', reason, since, driftDays, severity: severityFor(reason, driftDays) };
+}
+
+/** The newest stable release published on or before the cutoff. */
+export function lastKnownVersion(timeline: Timeline, cutoff: Date): string | null {
+  let best: string | null = null;
+  for (const [v, d] of timeline.versions) {
+    if (d.getTime() > cutoff.getTime() || !isStable(v)) continue;
+    if (!best || compareVersions(v, best) > 0) best = v;
+  }
+  return best;
 }
 
 export function severityFor(reason: DriftReason, driftDays: number): Severity {

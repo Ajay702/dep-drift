@@ -28,6 +28,27 @@ export interface Dependency {
 export interface Timeline {
   versions: Map<string, Date>;
   latest: string | null;
+  /** Source repository, when the registry lists one on GitHub. */
+  repo?: RepoRef | null;
+}
+
+export interface RepoRef {
+  owner: string;
+  name: string;
+  /** Sub-folder of a monorepo the package lives in, e.g. "packages/ai". */
+  directory: string | null;
+}
+
+/** What changed between the version a model knows and the one installed. */
+export interface ChangeNotes {
+  /** Where the notes came from. */
+  source: 'node_modules' | 'cargo' | 'jsdelivr' | 'github-changelog' | 'github-releases';
+  /** A page a human can open to read the full changelog. */
+  url: string | null;
+  /** How many releases sit between the known version and the installed one. */
+  releases: number;
+  breaking: string[];
+  features: string[];
 }
 
 export interface DepInfo {
@@ -40,6 +61,8 @@ export interface DepInfo {
   packageCreated: Date | null;
   majorLineStart: Date | null;
   minorLineStart: Date | null;
+  /** The full release timeline, used to work out what the model last saw. */
+  timeline?: Timeline | null;
 }
 
 export interface DriftResult {
@@ -54,6 +77,11 @@ export interface DriftResult {
   /** Days between the cutoff and `since`. */
   driftDays: number | null;
   severity: Severity;
+  /** Newest stable release out before the cutoff: the version the model most likely knows. */
+  knownVersion: string | null;
+  repo: RepoRef | null;
+  /** Filled in by the changelog step for drifted packages; null when nothing was found. */
+  changes?: ChangeNotes | null;
 }
 
 export interface DriftReport {
@@ -92,4 +120,6 @@ export interface Config {
   verbose: boolean;
   failOn: Severity | null;
   write: string | null;
+  /** Look up changelogs for drifted packages. */
+  changes: boolean;
 }

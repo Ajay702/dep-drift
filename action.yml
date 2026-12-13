@@ -24,6 +24,10 @@ inputs:
     description: dep-drift version from npm
     required: false
     default: latest
+  github-token:
+    description: Token for reading release notes from GitHub (avoids the 60 requests an hour limit)
+    required: false
+    default: ${{ github.token }}
 runs:
   using: composite
   steps:
@@ -35,13 +39,14 @@ runs:
         DD_DIR: ${{ inputs.directory }}
         DD_FAIL_ON: ${{ inputs.fail-on }}
         DD_VERSION: ${{ inputs.version }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
         args=(--dir "$DD_DIR")
         [ -n "$DD_MODEL" ] && args+=(--model "$DD_MODEL")
         [ -n "$DD_CUTOFF" ] && args+=(--cutoff "$DD_CUTOFF")
         set +e
         npx --yes "llm-dep-drift@$DD_VERSION" "${args[@]}" --format markdown >> "$GITHUB_STEP_SUMMARY"
-        [ -n "$DD_FAIL_ON" ] && npx --yes "llm-dep-drift@$DD_VERSION" "${args[@]}" --fail-on "$DD_FAIL_ON" --format json > /dev/null
+        [ -n "$DD_FAIL_ON" ] && npx --yes "llm-dep-drift@$DD_VERSION" "${args[@]}" --fail-on "$DD_FAIL_ON" --no-changes --format json > /dev/null
         code=$?
         [ -z "$DD_FAIL_ON" ] && code=0
         exit $code

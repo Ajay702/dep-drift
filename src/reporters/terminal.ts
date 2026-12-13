@@ -1,6 +1,6 @@
 import chalk from 'chalk';
 import Table from 'cli-table3';
-import { describe, versionLabel, day } from './describe.js';
+import { describe, versionLabel, knownLabel, day } from './describe.js';
 import type { DriftReport, Severity } from '../types.js';
 
 const color: Record<Severity, (s: string) => string> = {
@@ -22,13 +22,14 @@ export function reportTerminal(report: DriftReport): void {
   if (drifted.length === 0) {
     out.push(chalk.green(`  ✓ All ${summary.safe} checked dependencies are on lines that existed before the cutoff.`));
   } else {
-    const table = new Table({ head: ['Severity', 'Package', 'Version', 'Why'], style: { head: ['dim'], compact: true } });
+    const table = new Table({ head: ['Severity', 'Package', 'Version', 'Model knows', 'Why'], style: { head: ['dim'], compact: true } });
     for (const r of drifted) {
       table.push([
         color[r.severity](r.severity),
         `${r.dependency.name}${chalk.dim(r.dependency.ecosystem === 'npm' ? '' : ` (${r.dependency.ecosystem})`)}`,
         versionLabel(r),
-        describe(r),
+        chalk.dim(knownLabel(r)),
+        describe(r) + breakingNote(r.changes?.breaking.length ?? 0),
       ]);
     }
     out.push(table.toString());
@@ -46,8 +47,12 @@ export function reportTerminal(report: DriftReport): void {
   if (summary.highSeverity > 0) {
     out.push('');
     out.push(chalk.red(`  High = the model has never seen this package or this major version. Expect made-up APIs.`));
-    out.push(chalk.gray(`  Tip: npx llm-dep-drift -w AGENTS.md  tells your assistant which packages to read up on first.`));
+    out.push(chalk.gray(`  Tip: npx llm-dep-drift -w AGENTS.md  gives your assistant these packages and their breaking changes.`));
   }
   out.push('');
   console.log(out.join('\n'));
+}
+
+function breakingNote(n: number): string {
+  return n ? chalk.red(` · ${n} breaking change${n === 1 ? '' : 's'}`) : '';
 }
