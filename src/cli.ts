@@ -21,7 +21,8 @@ program
   .addOption(new Option('-e, --ecosystem <type>', 'only scan one ecosystem').choices(['npm', 'pypi', 'crates', 'all']).default('all'))
   .addOption(new Option('--fail-on <severity>', 'exit with code 1 if any dependency reaches this severity').choices(['low', 'medium', 'high']))
   .option('-w, --write <file>', 'write the AI note (-f context) into this file, e.g. AGENTS.md, replacing any earlier one')
-  .option('--no-cache', 'always ask the registries (skip the 24h local cache)')
+  .option('--no-changes', "don't look up changelogs for drifted packages")
+  .option('--no-cache', 'always ask the registries (skip the local cache)')
   .option('--verbose', 'show each dependency as it is checked', false)
   .action(async (opts) => {
     if (opts.write) opts.format = 'context';
@@ -38,6 +39,7 @@ program
       verbose: opts.verbose,
       failOn: (opts.failOn as Severity | undefined) ?? null,
       write: opts.write ?? null,
+      changes: opts.changes !== false,
     };
     process.exitCode = await run(config);
   });

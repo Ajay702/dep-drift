@@ -1,4 +1,5 @@
 import type { Timeline } from '../types.js';
+import { parseGithubRepo } from './repo.js';
 
 export async function fetchPypiTimeline(name: string): Promise<Timeline | null> {
   const url = `https://pypi.org/pypi/${encodeURIComponent(name)}/json`;
@@ -6,7 +7,7 @@ export async function fetchPypiTimeline(name: string): Promise<Timeline | null> 
   if (!res.ok) return null;
 
   const data = (await res.json()) as {
-    info?: { version?: string };
+    info?: { version?: string; home_page?: string | null; project_urls?: Record<string, string> | null };
     releases?: Record<string, Array<{ upload_time_iso_8601?: string; yanked?: boolean }>>;
   };
 
@@ -19,5 +20,17 @@ export async function fetchPypiTimeline(name: string): Promise<Timeline | null> 
       .map((t) => new Date(t).getTime());
     if (times.length > 0) versions.set(v, new Date(Math.min(...times)));
   }
-  return { versions, latest: data.info?.version ?? null };
+  // Prefer links labelled as the source; fall back to any GitHub link the project lists.
+  const urls = Object.entries(data.info?.project_urls ?? {});
+  const ranked = [
+    ...urls.filter(([k]) => /source|repo|code|github/i.test(k)),
+    ...urls,
+    ['home', data.info?.home_page ?? ''],
+  ];
+  let repo = null;
+  for (const [, u] of ranked) {
+    repo = parseGithubRepo(u);
+    if (repo) break;
+  }
+  return { versions, latest: data.info?.version ?? null, repo };
 }

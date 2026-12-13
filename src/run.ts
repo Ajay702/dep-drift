@@ -4,6 +4,7 @@ import { getCutoffDate, defaultModel } from './cutoffs.js';
 import { discoverAndParse } from './parsers/index.js';
 import { fetchAllInfo } from './registries/index.js';
 import { analyze } from './analyzer.js';
+import { attachChanges, wantsChanges, githubRateLimited } from './changes/index.js';
 import { report } from './reporters/index.js';
 import { writeContext } from './reporters/context.js';
 import type { Config, Severity } from './types.js';
@@ -47,6 +48,18 @@ export async function run(config: Config): Promise<number> {
   if (showProgress) process.stderr.write(`\r\x1b[2KChecked ${deps.length} dependencies in ${((Date.now() - start) / 1000).toFixed(1)}s\n`);
 
   const result = analyze(infos, label, cutoff);
+
+  if (config.changes) {
+    const n = result.results.filter(wantsChanges).length;
+    if (n > 0) {
+      if (showProgress) process.stderr.write(`Reading changelogs for ${n} package${n === 1 ? '' : 's'}…`);
+      await attachChanges(result, { dir, noCache: config.noCache });
+      if (showProgress) process.stderr.write('\r\x1b[2K');
+      if (githubRateLimited() && !process.env.GITHUB_TOKEN && !process.env.GH_TOKEN) {
+        process.stderr.write('Hit GitHub\'s limit of 60 requests an hour, so some changelogs are missing. Set GITHUB_TOKEN to get them all.\n');
+      }
+    }
+  }
   if (label === defaultModel() && !config.cutoff && config.format === 'terminal') {
     process.stderr.write(`(Using the default model. Pass --model to match the assistant you use.)\n`);
   }

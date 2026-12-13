@@ -20,6 +20,9 @@ export function reportJson(report: DriftReport): void {
       since: day(r.since),
       driftDays: r.driftDays,
       severity: r.severity,
+      knownVersion: r.knownVersion,
+      repository: r.repo ? `https://github.com/${r.repo.owner}/${r.repo.name}` : null,
+      changes: r.changes ?? null,
     })),
   };
   console.log(JSON.stringify(output, null, 2));

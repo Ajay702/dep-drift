@@ -89,6 +89,7 @@ async function infoFor(dep: Dependency, opts: FetchOptions): Promise<DepInfo> {
     packageCreated: earliest(timeline, () => true),
     majorLineStart: earliestStableOrSelf(timeline, version, majorLine),
     minorLineStart: earliestStableOrSelf(timeline, version, minorLine),
+    timeline,
   };
 
   if (opts.verbose) {

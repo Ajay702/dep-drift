@@ -20,6 +20,12 @@ export function describe(r: DriftResult): string {
   }
 }
 
+/** "5.0.10" or "nothing" (new package) or "?" (no release before the cutoff we could find). */
+export function knownLabel(r: DriftResult): string {
+  if (r.reason === 'new-package') return 'nothing';
+  return r.knownVersion ?? '?';
+}
+
 export function versionLabel(r: DriftResult): string {
   const v = r.resolvedVersion ?? r.dependency.spec;
   return r.estimated ? `${v} (from ${r.dependency.spec || 'any'})` : v;
