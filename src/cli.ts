@@ -12,7 +12,7 @@ program
   .version(VERSION)
   // Usage errors exit 2, so CI can tell them apart from "drift found" (exit 1).
   .exitOverride((err) => process.exit(err.exitCode === 0 ? 0 : 2))
-  .option('-m, --model <name>', `model to check against (see "dep-drift models")`, defaultModel())
+  .option('-m, --model <name>', `model to check against (see "npx llm-dep-drift models")`, defaultModel())
   .option('-c, --cutoff <date>', 'use your own training cutoff instead of a model, e.g. 2025-06-01')
   .addOption(
     new Option('-f, --format <type>', 'output format').choices(['terminal', 'json', 'markdown', 'context']).default('terminal'),

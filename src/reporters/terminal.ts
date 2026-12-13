@@ -46,7 +46,7 @@ export function reportTerminal(report: DriftReport): void {
   if (summary.highSeverity > 0) {
     out.push('');
     out.push(chalk.red(`  High = the model has never seen this package or this major version. Expect made-up APIs.`));
-    out.push(chalk.gray(`  Tip: dep-drift -w AGENTS.md  tells your assistant which packages to read up on first.`));
+    out.push(chalk.gray(`  Tip: npx llm-dep-drift -w AGENTS.md  tells your assistant which packages to read up on first.`));
   }
   out.push('');
   console.log(out.join('\n'));

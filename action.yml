@@ -5,7 +5,7 @@ branding:
   color: orange
 inputs:
   model:
-    description: Model to check against (run `npx dep-drift models` for the list)
+    description: Model to check against (run `npx llm-dep-drift models` for the list)
     required: false
     default: ''
   cutoff:
@@ -40,8 +40,8 @@ runs:
         [ -n "$DD_MODEL" ] && args+=(--model "$DD_MODEL")
         [ -n "$DD_CUTOFF" ] && args+=(--cutoff "$DD_CUTOFF")
         set +e
-        npx --yes "dep-drift@$DD_VERSION" "${args[@]}" --format markdown >> "$GITHUB_STEP_SUMMARY"
-        [ -n "$DD_FAIL_ON" ] && npx --yes "dep-drift@$DD_VERSION" "${args[@]}" --fail-on "$DD_FAIL_ON" --format json > /dev/null
+        npx --yes "llm-dep-drift@$DD_VERSION" "${args[@]}" --format markdown >> "$GITHUB_STEP_SUMMARY"
+        [ -n "$DD_FAIL_ON" ] && npx --yes "llm-dep-drift@$DD_VERSION" "${args[@]}" --fail-on "$DD_FAIL_ON" --format json > /dev/null
         code=$?
         [ -z "$DD_FAIL_ON" ] && code=0
         exit $code

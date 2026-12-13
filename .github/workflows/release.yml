@@ -3,7 +3,7 @@
 #   git push --follow-tags
 #
 # Uses npm trusted publishing: no NPM_TOKEN secret. Configure it once on
-# npmjs.com → dep-drift → Settings → Trusted publishing → GitHub Actions,
+# npmjs.com → llm-dep-drift → Settings → Trusted publishing → GitHub Actions,
 # with repository Ajay702/dep-drift and workflow file release.yml.
 name: release
 on:
@@ -41,8 +41,8 @@ jobs:
       - name: Publish to npm
         run: |
           v="$(node -p "require('./package.json').version")"
-          if npm view "dep-drift@$v" version >/dev/null 2>&1; then
-            echo "dep-drift@$v is already on npm, skipping publish"
+          if npm view "llm-dep-drift@$v" version >/dev/null 2>&1; then
+            echo "llm-dep-drift@$v is already on npm, skipping publish"
           else
             npm publish --access public
           fi

@@ -3,13 +3,13 @@
 **Find the dependencies your AI coding assistant is too old to know about.**
 
 [![ci](https://github.com/Ajay702/dep-drift/actions/workflows/ci.yml/badge.svg)](https://github.com/Ajay702/dep-drift/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/dep-drift)](https://www.npmjs.com/package/dep-drift)
+[![npm](https://img.shields.io/npm/v/llm-dep-drift)](https://www.npmjs.com/package/llm-dep-drift)
 ![license: MIT](https://img.shields.io/badge/license-MIT-blue)
 
 Every model stops learning at some date. If your project uses Next 16, Zod 4 or ESLint 10 and your assistant was trained before they came out, it will happily write code for the old API. dep-drift reads your lockfile, checks each package against npm, PyPI or crates.io, and tells you which ones your model has never seen.
 
 ```bash
-npx dep-drift --model gpt-5
+npx llm-dep-drift --model gpt-5
 ```
 
 ```
@@ -39,7 +39,7 @@ No account, no API key, nothing sent anywhere except the public registry lookups
 The list is only useful if your assistant sees it. This writes a short note into your agent instructions file, and running it again replaces the old note instead of adding a second one:
 
 ```bash
-npx dep-drift --model gpt-5 --write AGENTS.md      # or CLAUDE.md, .cursorrules, .github/copilot-instructions.md
+npx llm-dep-drift --model gpt-5 --write AGENTS.md      # or CLAUDE.md, .cursorrules, .github/copilot-instructions.md
 ```
 
 ```markdown
@@ -69,9 +69,9 @@ Next.js already ships a note like this for itself. dep-drift writes one for ever
 **Anything else.** Exit codes are made for scripts: `0` = fine, `1` = `--fail-on` threshold hit, `2` = bad usage.
 
 ```bash
-npx dep-drift --model gpt-5.5 --fail-on high            # gate a pipeline
-npx dep-drift --format markdown >> pr-comment.md         # paste into a PR
-npx dep-drift --format json | jq '.results[] | select(.severity=="high") | .name'
+npx llm-dep-drift --model gpt-5.5 --fail-on high            # gate a pipeline
+npx llm-dep-drift --format markdown >> pr-comment.md         # paste into a PR
+npx llm-dep-drift --format json | jq '.results[] | select(.severity=="high") | .name'
 ```
 
 ## What counts as drift
@@ -91,21 +91,23 @@ Supported manifests: `package.json`, `requirements.txt`, `pyproject.toml` (PEP 6
 ## Models
 
 ```bash
-npx dep-drift models
+npx llm-dep-drift models
 ```
 
 Every cutoff in [`data/cutoffs.json`](data/cutoffs.json) comes from the vendor's own model page, and the link is stored next to it. It covers current Claude, GPT and Gemini models. If yours is missing, pass the date yourself:
 
 ```bash
-npx dep-drift --cutoff 2025-06-01
+npx llm-dep-drift --cutoff 2025-06-01
 ```
 
 Without `--model`, it uses `claude-sonnet-5-5`. Set the model you actually use, because the results depend on it.
 
 ## Options
 
+The npm package is called `llm-dep-drift` because `depdrift` was already taken. If you install it globally (`npm i -g llm-dep-drift`), plain `dep-drift` works too.
+
 ```
--m, --model <name>      model to check against (see "dep-drift models")
+-m, --model <name>      model to check against (see "npx llm-dep-drift models")
 -c, --cutoff <date>     use your own training cutoff, e.g. 2025-06-01
 -f, --format <type>     terminal | json | markdown | context
 -w, --write <file>      write the assistant note into a file (AGENTS.md, CLAUDE.md, ...)

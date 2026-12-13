@@ -19,7 +19,7 @@ export async function run(config: Config): Promise<number> {
     cutoff = getCutoffDate(config.model);
   }
   if (!cutoff || Number.isNaN(cutoff.getTime())) {
-    console.error(`Unknown model "${config.model}". Run "dep-drift models" to see the list, or pass --cutoff YYYY-MM-DD.`);
+    console.error(`Unknown model "${config.model}". Run "npx llm-dep-drift models" to see the list, or pass --cutoff YYYY-MM-DD.`);
     return 2;
   }
 

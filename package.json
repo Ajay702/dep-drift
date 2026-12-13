@@ -1,9 +1,10 @@
 {
-  "name": "dep-drift",
+  "name": "llm-dep-drift",
   "version": "0.1.0",
   "description": "Find the dependencies your AI coding assistant is too old to know about",
   "type": "module",
   "bin": {
+    "llm-dep-drift": "dist/index.js",
     "dep-drift": "dist/index.js"
   },
   "scripts": {
