@@ -15,26 +15,28 @@ npx dep-drift --model gpt-5
 ```
 dep-drift  gpt-5 · knows packages up to 2024-09-30
 
-┌──────────┬────────────────────────┬─────────┬──────────────────────────────────────────┐
-│ Severity │ Package                │ Version │ Why                                      │
-├──────────┼────────────────────────┼─────────┼──────────────────────────────────────────┤
-│ high     │ @tailwindcss/turbopack │ 4.3.3   │ whole package first published 2026-07-31 │
-│ high     │ eslint                 │ 10.16.0 │ v10 line first released 2026-02-06      │
-│ high     │ next                   │ 16.5.1  │ v16 line first released 2025-10-22      │
-│ high     │ zod                    │ 4.6.7   │ v4 line first released 2025-07-09       │
-│ medium   │ typescript             │ 5.9.3   │ 5.9.x first released 2025-07-31         │
-└──────────┴────────────────────────┴─────────┴──────────────────────────────────────────┘
+┌──────────┬──────────────────────────┬──────────┬──────────────────────────────────────────┐
+│ Severity │ Package                  │ Version  │ Why                                      │
+├──────────┼──────────────────────────┼──────────┼──────────────────────────────────────────┤
+│ high     │ nodemailer               │ 10.6.6   │ v10 line first released 2026-09-04       │
+│ high     │ @tailwindcss/turbopack   │ 4.3.3    │ whole package first published 2026-07-31 │
+│ high     │ @types/nodemailer        │ 8.0.2    │ v8 line first released 2026-04-04        │
+│ high     │ lucide-react             │ 1.90.0   │ v1 line first released 2026-03-23        │
+│ high     │ eslint                   │ 10.16.0  │ v10 line first released 2026-02-06       │
+│ high     │ eslint-config-next       │ 16.5.1   │ v16 line first released 2025-10-22       │
+│ …        │                          │          │                                          │
+└──────────┴──────────────────────────┴──────────┴──────────────────────────────────────────┘
 
   23 high  5 medium  2 low  4 fine  (34 total)
 ```
 
-<sub>A real run on a Next.js app, shortened.</sub>
+<sub>A real run on one of my Next.js apps, cut after the first six rows.</sub>
 
 No account, no API key, nothing sent anywhere except the public registry lookups.
 
 ## Make your assistant use it
 
-Knowing is half of it. The useful part is telling your assistant. This writes a short note into your agent instructions file, and running it again replaces the old note instead of adding a second one:
+The list is only useful if your assistant sees it. This writes a short note into your agent instructions file, and running it again replaces the old note instead of adding a second one:
 
 ```bash
 npx dep-drift --model gpt-5 --write AGENTS.md      # or CLAUDE.md, .cursorrules, .github/copilot-instructions.md
@@ -114,7 +116,7 @@ Without `--model`, it uses `claude-sonnet-5-5`. Set the model you actually use, 
     --verbose           print each package as it is checked
 ```
 
-## Limits, honestly
+## Limits
 
 - **A cutoff is a date, not a guarantee.** Models know less about the last few months before their cutoff, and assistants with web search or docs tools can look things up. Treat this as a "check the docs" list, not proof the model is wrong.
 - **0.x packages can be over-flagged.** Under semver, every 0.x minor can break things, so `0.163` counts as a new line. Projects like FastAPI stay on 0.x for years and rarely break, so read their "high" as "check the changelog".
@@ -132,7 +134,7 @@ npm install && npm run test:run && npm run build
 node dist/index.js --dir /path/to/your/project
 ```
 
-I built dep-drift with help from Claude Code. The tests, the sample output and the source for every cutoff date are all in this repo, so you can check them.
+I wrote dep-drift with a lot of help from Claude Code, which is how I kept running into this problem in the first place. The tests, the sample output and a source link for every cutoff date are in this repo if you want to check them.
 
 ## License
 

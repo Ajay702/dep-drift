@@ -1,6 +1,6 @@
 # Contributing to dep-drift
 
-Thanks for wanting to contribute! This project is intentionally small and focused — we want to keep it that way.
+Thanks for taking a look. dep-drift is meant to stay a small tool that does one thing well, so I'd rather polish what's here than grow it a lot.
 
 ## Quick Start
 
@@ -12,7 +12,7 @@ npm run build
 node dist/index.js --help
 ```
 
-## What We're Looking For
+## What helps most
 
 **High-value contributions:**
 - New ecosystem parsers (Go, PHP/Composer, Ruby/Bundler)
@@ -27,7 +27,7 @@ node dist/index.js --help
 - Improving error messages
 - Adding edge case test fixtures
 
-**We'll probably decline:**
+**I'll probably say no to:**
 - Features that require accounts/cloud services
 - Anything that makes the tool slower for the common case
 - Large refactors without prior discussion
@@ -111,4 +111,4 @@ Tests are in `tests/` and use Vitest. Parser tests use fixture files in `tests/f
 
 ## Questions?
 
-Open an issue. Keep it concise.
+Open an issue. I try to reply within a couple of days.

@@ -22,7 +22,7 @@ export function reportTerminal(report: DriftReport): void {
   if (drifted.length === 0) {
     out.push(chalk.green(`  ✓ All ${summary.safe} checked dependencies are on lines that existed before the cutoff.`));
   } else {
-    const table = new Table({ head: ['Severity', 'Package', 'Version', 'Why'], style: { head: ['dim'] } });
+    const table = new Table({ head: ['Severity', 'Package', 'Version', 'Why'], style: { head: ['dim'], compact: true } });
     for (const r of drifted) {
       table.push([
         color[r.severity](r.severity),
