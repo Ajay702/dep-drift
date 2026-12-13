@@ -41,7 +41,9 @@ export function classify(info: DepInfo, cutoff: Date): DriftResult {
 
   let reason: DriftReason | null = null;
   let since: Date | null = null;
-  if (after(info.packageCreated)) {
+  // The Go proxy lists releases for /v2 and later under a separate module path.
+  const majorPath = info.dependency.ecosystem === 'go' && /\/v(?:[2-9]|\d{2,})$/.test(info.dependency.name);
+  if (!majorPath && after(info.packageCreated)) {
     reason = 'new-package';
     since = info.packageCreated;
   } else if (after(info.majorLineStart)) {
