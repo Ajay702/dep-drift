@@ -6,7 +6,7 @@
 [![npm](https://img.shields.io/npm/v/llm-dep-drift)](https://www.npmjs.com/package/llm-dep-drift)
 ![license: MIT](https://img.shields.io/badge/license-MIT-blue)
 
-Every model stops learning at some date. If your project uses Next 16, Zod 4 or ESLint 10 and your assistant was trained before they came out, it will happily write code for the old API. dep-drift reads your lockfile, checks each package against npm, PyPI or crates.io, and tells you which ones your model has never seen. Where it can, it also pulls the breaking changes between the version your model knows and the one you actually have.
+Every model stops learning at some date. If your project uses Next 16, Zod 4 or ESLint 10 and your assistant was trained before they came out, it will happily write code for the old API. dep-drift reads your lockfile, checks each package against npm, PyPI, crates.io or the Go module proxy, and tells you which ones your model has never seen. Where it can, it also pulls the breaking changes between the version your model knows and the one you actually have.
 
 ```bash
 npx llm-dep-drift --model gpt-5
@@ -106,7 +106,9 @@ A patch release after the cutoff almost never changes an API, so dep-drift doesn
 
 Versions come from, in order: `node_modules`, then the lockfile (`package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `uv.lock`, `poetry.lock`, `pdm.lock`, `Cargo.lock`), then an exact pin. If none of those exist, dep-drift works out what a fresh install of your range would get and marks it `(from ^1.2.0)` in the output.
 
-Supported manifests: `package.json`, `requirements.txt`, `pyproject.toml` (PEP 621, dependency groups, Poetry) and `Cargo.toml`.
+Supported manifests: `package.json`, `requirements.txt`, `pyproject.toml` (PEP 621, dependency groups, Poetry), `Cargo.toml` and `go.mod`.
+
+Go scans read single and grouped `require` directives, including indirect requirements. The version comes from `go.mod` because `go.sum` can retain checksums for older versions. Replaced modules are skipped. Module paths and versions are queried on `proxy.golang.org`, so use this only with public dependencies.
 
 ## Models
 
@@ -132,7 +134,7 @@ The npm package is called `llm-dep-drift` because `depdrift` was already taken. 
 -f, --format <type>     terminal | json | markdown | context
 -w, --write <file>      write the assistant note into a file (AGENTS.md, CLAUDE.md, ...)
 -d, --dir <path>        folder to scan (default: current folder)
--e, --ecosystem <type>  npm | pypi | crates | all
+-e, --ecosystem <type>  npm | pypi | crates | go | all
     --fail-on <level>   exit 1 if anything reaches low | medium | high
     --no-changes        don't look up changelogs
     --no-cache          skip the local cache (~/.cache/dep-drift)

@@ -1,5 +1,6 @@
 import { fetchNpmTimeline } from './npm.js';
 import { fetchPypiTimeline } from './pypi.js';
+import { fetchGoTimeline } from './go.js';
 import { fetchCratesTimeline } from './crates.js';
 import { getCachedTimeline, setCachedTimeline } from '../cache.js';
 import { compareVersions, isStable, majorLine, minorLine } from '../semver.js';
@@ -13,10 +14,11 @@ interface FetchOptions {
 
 const CONCURRENCY = 8;
 
-const fetchers: Record<Ecosystem, (name: string) => Promise<Timeline | null>> = {
+const fetchers: Record<Ecosystem, (name: string, pin: string | null) => Promise<Timeline | null>> = {
   npm: fetchNpmTimeline,
   pypi: fetchPypiTimeline,
   crates: fetchCratesTimeline,
+  go: fetchGoTimeline,
 };
 
 export async function fetchAllInfo(deps: Dependency[], opts: FetchOptions): Promise<DepInfo[]> {
@@ -40,14 +42,16 @@ export async function fetchAllInfo(deps: Dependency[], opts: FetchOptions): Prom
 async function getTimeline(dep: Dependency, opts: FetchOptions): Promise<Timeline | null> {
   if (!opts.noCache) {
     const cached = getCachedTimeline(dep.ecosystem, dep.name);
-    if (cached !== undefined) return cached;
+    if (cached !== undefined && (dep.ecosystem !== 'go' || !cached || !dep.version || cached.versions.has(dep.version))) {
+      return cached;
+    }
   }
 
   let timeline: Timeline | null = null;
   let failed = false;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      timeline = await fetchers[dep.ecosystem](dep.name);
+      timeline = await fetchers[dep.ecosystem](dep.name, dep.version);
       failed = false;
       break;
     } catch {
@@ -76,6 +80,7 @@ async function infoFor(dep: Dependency, opts: FetchOptions): Promise<DepInfo> {
   let version = dep.version && timeline.versions.has(dep.version) ? dep.version : null;
   let estimated = false;
   if (!version) {
+    if (dep.ecosystem === 'go') return empty;
     version = resolveFromSpec(dep, timeline);
     estimated = true;
   }
