@@ -35,7 +35,7 @@ export async function run(config: Config): Promise<number> {
   const deps = await discoverAndParse(dir, config.ecosystem);
 
   if (deps.length === 0) {
-    console.error('No dependencies found. Looked for package.json, requirements.txt, pyproject.toml and Cargo.toml.');
+    console.error('No dependencies found. Looked for package.json, requirements.txt, pyproject.toml, Cargo.toml and go.mod.');
     return 0;
   }
 

@@ -1,4 +1,4 @@
-export type Ecosystem = 'npm' | 'pypi' | 'crates';
+export type Ecosystem = 'npm' | 'pypi' | 'crates' | 'go';
 
 export type Severity = 'none' | 'low' | 'medium' | 'high';
 

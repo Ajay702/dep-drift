@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseNpm } from '../src/parsers/npm.js';
 import { parsePython, parseRequirement } from '../src/parsers/python.js';
+import { discoverAndParse } from '../src/parsers/index.js';
 import { parseRust } from '../src/parsers/rust.js';
 import { project } from './helpers.js';
 
@@ -105,5 +106,32 @@ describe('rust', () => {
 
   it('still parses the bundled fixture', async () => {
     expect(await parseRust(path.join(fixtures, 'rust-project'))).toHaveLength(5);
+  });
+});
+
+describe('Go modules', () => {
+  it('reads single and grouped requirements, ignoring old checksums and replacements', async () => {
+    const dir = project({
+      'go.mod': `module example.org/app
+require example.org/a v1.2.0
+require (
+  github.com/Example/Lib/v2 v2.1.0 // indirect
+  example.org/b v1.0.0
+  example.org/c v1.3.0
+)
+replace example.org/b => ./local
+replace (
+  example.org/c v1.3.0 => example.org/fork v1.0.0
+)
+exclude example.org/a v1.0.0
+`,
+      'go.sum': 'example.org/a v1.0.0 h1:old\n',
+    });
+    const deps = await discoverAndParse(dir, 'all');
+    expect(deps).toEqual([
+      { ecosystem: 'go', name: 'example.org/a', spec: 'v1.2.0', version: 'v1.2.0', sourceFile: 'go.mod' },
+      { ecosystem: 'go', name: 'github.com/Example/Lib/v2', spec: 'v2.1.0', version: 'v2.1.0', sourceFile: 'go.mod' },
+    ]);
+    expect(await discoverAndParse(dir, 'npm')).toEqual([]);
   });
 });

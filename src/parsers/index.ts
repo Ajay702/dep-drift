@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { parseNpm } from './npm.js';
 import { parsePython } from './python.js';
+import { parseGo } from './go.js';
 import { parseRust } from './rust.js';
 import type { Dependency, Ecosystem } from '../types.js';
 
@@ -14,6 +15,7 @@ interface ParserEntry {
 const parsers: ParserEntry[] = [
   { ecosystem: 'npm', files: ['package.json'], parse: parseNpm },
   { ecosystem: 'pypi', files: ['requirements.txt', 'pyproject.toml'], parse: parsePython },
+  { ecosystem: 'go', files: ['go.mod'], parse: parseGo },
   { ecosystem: 'crates', files: ['Cargo.toml'], parse: parseRust },
 ];
 

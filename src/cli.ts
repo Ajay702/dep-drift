@@ -18,7 +18,7 @@ program
     new Option('-f, --format <type>', 'output format').choices(['terminal', 'json', 'markdown', 'context']).default('terminal'),
   )
   .option('-d, --dir <path>', 'directory to scan', '.')
-  .addOption(new Option('-e, --ecosystem <type>', 'only scan one ecosystem').choices(['npm', 'pypi', 'crates', 'all']).default('all'))
+  .addOption(new Option('-e, --ecosystem <type>', 'only scan one ecosystem').choices(['npm', 'pypi', 'crates', 'go', 'all']).default('all'))
   .addOption(new Option('--fail-on <severity>', 'exit with code 1 if any dependency reaches this severity').choices(['low', 'medium', 'high']))
   .option('-w, --write <file>', 'write the AI note (-f context) into this file, e.g. AGENTS.md, replacing any earlier one')
   .option('--no-changes', "don't look up changelogs for drifted packages")

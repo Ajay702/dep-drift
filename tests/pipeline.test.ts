@@ -45,3 +45,38 @@ describe('scan pipeline', () => {
     expect(r.missing.status).toBe('unknown');
   });
 });
+
+describe('Go module proxy', () => {
+  const dep: Dependency = {
+    ecosystem: 'go', name: 'github.com/Example/Lib/v2', spec: 'v2.1.0', version: 'v2.1.0', sourceFile: 'go.mod',
+  };
+  const opts = { noCache: true, verbose: false };
+
+  it('escapes uppercase paths and reports a new major line instead of a new package', async () => {
+    const base = 'https://proxy.golang.org/github.com/!example/!lib/v2/@v/';
+    const responses: Record<string, string> = {
+      list: 'v2.1.0\nv2.0.0\n',
+      'v2.0.0.info': '{"Time":"2024-02-01T00:00:00Z"}',
+      'v2.1.0.info': '{"Time":"2025-03-01T00:00:00Z"}',
+    };
+    vi.stubGlobal('fetch', async (url: string) => new Response(responses[url.replace(base, '')]));
+    const infos = await fetchAllInfo([dep], opts);
+    expect(infos[0].publishDate).toEqual(new Date('2025-03-01'));
+    expect(infos[0].timeline?.latest).toBe('v2.1.0');
+    expect(analyze(infos, 'test', new Date('2024-01-01')).results[0].reason).toBe('new-major');
+    expect(analyze(infos, 'test', new Date('2025-01-01')).results[0].reason).toBe('new-minor');
+  });
+
+  it('looks up unlisted pseudo-versions and never substitutes an unrelated release', async () => {
+    const pin = 'v2.0.1-0.20240501000000-123456abcdef';
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.endsWith('/list')) return new Response('v2.0.0\n');
+      if (url.endsWith('v2.1.0.info')) return new Response(null, { status: 404 });
+      return Response.json({ Time: '2024-05-01T00:00:00Z' });
+    });
+    const [pseudo, missing] = await fetchAllInfo([{ ...dep, version: pin, spec: pin }, dep], opts);
+    expect(pseudo.publishDate).toEqual(new Date('2024-05-01'));
+    expect(missing.publishDate).toBeNull();
+    expect(missing.resolvedVersion).toBe('v2.1.0');
+  });
+});

@@ -36,5 +36,6 @@ export function docsUrl(r: DriftResult): string {
   const v = r.resolvedVersion;
   if (ecosystem === 'npm') return `https://www.npmjs.com/package/${name}${v ? `/v/${v}` : ''}`;
   if (ecosystem === 'pypi') return `https://pypi.org/project/${name}/${v ? `${v}/` : ''}`;
+  if (ecosystem === 'go') return `https://pkg.go.dev/${name}${v ? `@${v}` : ''}`;
   return `https://crates.io/crates/${name}${v ? `/${v}` : ''}`;
 }
