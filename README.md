@@ -97,6 +97,23 @@ Next.js already ships a note like this for itself. dep-drift writes one for ever
     fail-on: high      # optional: fail the job if a package is newer than the model
 ```
 
+**GitLab CI.** Add this job to `.gitlab-ci.yml` to save a Markdown report for each merge request:
+
+```yaml
+dependency-drift:
+  image: node:22
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  script:
+    - npx --yes llm-dep-drift --model gpt-5.5 --format markdown > dep-drift-report.md
+  artifacts:
+    when: always
+    paths:
+      - dep-drift-report.md
+```
+
+Replace `gpt-5.5` with the model your team uses. Add `--fail-on high` to the command to fail the job when high-severity drift is found. The report remains available in the job's artifacts.
+
 **Anything else.** Exit codes are made for scripts: `0` = fine, `1` = `--fail-on` threshold hit, `2` = bad usage.
 
 ```bash
