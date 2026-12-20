@@ -1,10 +1,21 @@
 # dep-drift
 
-**Find the dependencies your AI coding assistant is too old to know about.**
+**Tells your AI assistant what changed in deps newer than it.**
 
-[![ci](https://github.com/Ajay702/dep-drift/actions/workflows/ci.yml/badge.svg)](https://github.com/Ajay702/dep-drift/actions/workflows/ci.yml)
+[![npm downloads](https://img.shields.io/npm/dw/llm-dep-drift)](https://www.npmjs.com/package/llm-dep-drift)
 [![npm](https://img.shields.io/npm/v/llm-dep-drift)](https://www.npmjs.com/package/llm-dep-drift)
-![license: MIT](https://img.shields.io/badge/license-MIT-blue)
+[![ci](https://github.com/Ajay702/dep-drift/actions/workflows/ci.yml/badge.svg)](https://github.com/Ajay702/dep-drift/actions/workflows/ci.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+<!-- Demo GIF goes here once recorded: ![dep-drift demo](docs/demo.gif) -->
+
+```bash
+npx llm-dep-drift --model gpt-5.5 --write AGENTS.md
+```
+
+One command, no account or API key. It finds the packages your model has never seen and writes what changed into the file your assistant reads first.
+
+## Why
 
 Every model stops learning at some date. If your project uses Next 16, Zod 4 or ESLint 10 and your assistant was trained before they came out, it will happily write code for the old API. dep-drift reads your lockfile, checks each package against npm, PyPI or crates.io, and tells you which ones your model has never seen. Where it can, it also pulls the breaking changes between the version your model knows and the one you actually have.
 
